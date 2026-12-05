@@ -1,0 +1,284 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model amenities {
+  id              BigInt            @id @default(autoincrement())
+  code            String            @unique @db.VarChar(50)
+  name            String            @db.VarChar(120)
+  category        String            @db.VarChar(50)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  hotel_amenities hotel_amenities[]
+}
+
+model audit_logs {
+  id          BigInt   @id @default(autoincrement())
+  actor_id    BigInt?
+  action      String   @db.VarChar(50)
+  entity_type String   @db.VarChar(50)
+  entity_id   String   @db.VarChar(64)
+  old_data    Json?
+  new_data    Json?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  users       users?   @relation(fields: [actor_id], references: [id])
+
+  @@index([entity_type, entity_id, created_at(sort: Desc)], map: "idx_audit_entity_time")
+  @@index([new_data], map: "idx_audit_new_data_gin", type: Gin)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+model booking_items {
+  booking_id                                           BigInt
+  line_no                                              Int
+  hotel_id                                             BigInt
+  room_type_id                                         BigInt
+  assigned_room_id                                     BigInt?
+  quantity                                             Int
+  nights                                               Int
+  unit_price_avg                                       Decimal                  @db.Decimal(18, 0)
+  line_total                                           Decimal                  @db.Decimal(18, 0)
+  stay_period                                          Unsupported("daterange")
+  is_active_stay                                       Boolean                  @default(false)
+  rooms                                                rooms?                   @relation(fields: [assigned_room_id, room_type_id], references: [id, room_type_id], map: "fk_booking_items_assigned_room")
+  bookings_booking_items_booking_idTobookings          bookings                 @relation("booking_items_booking_idTobookings", fields: [booking_id], references: [id], onDelete: Cascade, map: "fk_booking_items_booking")
+  bookings_booking_items_booking_id_hotel_idTobookings bookings                 @relation("booking_items_booking_id_hotel_idTobookings", fields: [booking_id, hotel_id], references: [id, hotel_id], onDelete: Cascade, map: "fk_booking_items_booking_hotel")
+  room_types                                           room_types               @relation(fields: [room_type_id, hotel_id], references: [id, hotel_id], map: "fk_booking_items_room_type_hotel")
+
+  @@id([booking_id, line_no])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model booking_night_rates {
+  booking_id             BigInt
+  room_type_id           BigInt
+  stay_date              DateTime   @db.Date
+  quantity               Int
+  nightly_price_snapshot Decimal    @db.Decimal(18, 0)
+  bookings               bookings   @relation(fields: [booking_id], references: [id], onDelete: Cascade)
+  room_types             room_types @relation(fields: [room_type_id], references: [id])
+
+  @@id([booking_id, room_type_id, stay_date])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model bookings {
+  id                                                        BigInt                @id @default(autoincrement())
+  booking_code                                              String                @unique @db.VarChar(32)
+  customer_id                                               BigInt
+  hotel_id                                                  BigInt
+  policy_id                                                 BigInt
+  check_in_date                                             DateTime              @db.Date
+  check_out_date                                            DateTime              @db.Date
+  guest_count                                               Int                   @db.SmallInt
+  status                                                    String                @default("HOLD") @db.VarChar(20)
+  free_cancel_hours_snapshot                                Int
+  penalty_percent_snapshot                                  Decimal               @db.Decimal(5, 2)
+  total_amount                                              Decimal               @db.Decimal(18, 0)
+  hold_expires_at                                           DateTime?             @db.Timestamptz(6)
+  cancelled_at                                              DateTime?             @db.Timestamptz(6)
+  cancel_reason                                             String?
+  created_at                                                DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at                                                DateTime              @default(now()) @db.Timestamptz(6)
+  booking_items_booking_items_booking_idTobookings          booking_items[]       @relation("booking_items_booking_idTobookings")
+  booking_items_booking_items_booking_id_hotel_idTobookings booking_items[]       @relation("booking_items_booking_id_hotel_idTobookings")
+  booking_night_rates                                       booking_night_rates[]
+  users                                                     users                 @relation(fields: [customer_id], references: [id])
+  hotels                                                    hotels                @relation(fields: [hotel_id], references: [id])
+  cancellation_policies                                     cancellation_policies @relation(fields: [policy_id, hotel_id], references: [id, hotel_id], map: "fk_bookings_policy_hotel")
+  payments                                                  payments[]
+  reviews                                                   reviews?
+
+  @@unique([id, hotel_id], map: "uq_bookings_id_hotel")
+  @@index([customer_id, created_at(sort: Desc)], map: "idx_bookings_customer_created")
+  @@index([hotel_id, status, check_in_date], map: "idx_bookings_hotel_status_checkin")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model cancellation_policies {
+  id                BigInt     @id @default(autoincrement())
+  hotel_id          BigInt
+  name              String     @db.VarChar(150)
+  free_cancel_hours Int
+  penalty_percent   Decimal    @db.Decimal(5, 2)
+  is_default        Boolean    @default(false)
+  created_at        DateTime   @default(now()) @db.Timestamptz(6)
+  bookings          bookings[]
+  hotels            hotels     @relation(fields: [hotel_id], references: [id])
+
+  @@unique([id, hotel_id], map: "uq_cancellation_policies_id_hotel")
+}
+
+model hotel_amenities {
+  hotel_id   BigInt
+  amenity_id BigInt
+  amenities  amenities @relation(fields: [amenity_id], references: [id])
+  hotels     hotels    @relation(fields: [hotel_id], references: [id], onDelete: Cascade)
+
+  @@id([hotel_id, amenity_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model hotels {
+  id                    BigInt                  @id @default(autoincrement())
+  partner_id            BigInt
+  location_id           BigInt
+  code                  String                  @unique @db.VarChar(50)
+  name                  String                  @db.VarChar(200)
+  address               String                  @db.VarChar(300)
+  description           String?
+  star_rating           Int                     @db.SmallInt
+  approval_status       String                  @default("PENDING") @db.VarChar(20)
+  is_active             Boolean                 @default(true)
+  created_at            DateTime                @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime                @default(now()) @db.Timestamptz(6)
+  bookings              bookings[]
+  cancellation_policies cancellation_policies[]
+  hotel_amenities       hotel_amenities[]
+  locations             locations               @relation(fields: [location_id], references: [id])
+  partner_profiles      partner_profiles        @relation(fields: [partner_id], references: [user_id])
+  reviews               reviews[]
+  room_types            room_types[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model locations {
+  id              BigInt      @id @default(autoincrement())
+  parent_id       BigInt?
+  code            String      @unique @db.VarChar(50)
+  name            String      @db.VarChar(150)
+  level           String      @db.VarChar(20)
+  created_at      DateTime    @default(now()) @db.Timestamptz(6)
+  hotels          hotels[]
+  locations       locations?  @relation("locationsTolocations", fields: [parent_id], references: [id], onDelete: Restrict)
+  other_locations locations[] @relation("locationsTolocations")
+
+  @@index([parent_id], map: "idx_locations_parent")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model partner_profiles {
+  user_id                                   BigInt    @id
+  business_name                             String    @db.VarChar(200)
+  tax_code                                  String    @unique @db.VarChar(50)
+  contact_phone                             String    @db.VarChar(20)
+  kyc_status                                String    @default("PENDING") @db.VarChar(20)
+  rejection_reason                          String?
+  verified_by                               BigInt?
+  verified_at                               DateTime? @db.Timestamptz(6)
+  created_at                                DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                                DateTime  @default(now()) @db.Timestamptz(6)
+  hotels                                    hotels[]
+  users_partner_profiles_user_idTousers     users     @relation("partner_profiles_user_idTousers", fields: [user_id], references: [id])
+  users_partner_profiles_verified_byTousers users?    @relation("partner_profiles_verified_byTousers", fields: [verified_by], references: [id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id              BigInt    @id @default(autoincrement())
+  booking_id      BigInt
+  payment_type    String    @db.VarChar(20)
+  method          String    @db.VarChar(30)
+  amount          Decimal   @db.Decimal(18, 0)
+  status          String    @default("PENDING") @db.VarChar(20)
+  idempotency_key String    @unique @db.VarChar(100)
+  paid_at         DateTime? @db.Timestamptz(6)
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  bookings        bookings  @relation(fields: [booking_id], references: [id])
+
+  @@index([booking_id, payment_type, status], map: "idx_payments_booking_type_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reviews {
+  id          BigInt   @id @default(autoincrement())
+  booking_id  BigInt   @unique
+  customer_id BigInt
+  hotel_id    BigInt
+  rating      Int      @db.SmallInt
+  comment     String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime @default(now()) @db.Timestamptz(6)
+  bookings    bookings @relation(fields: [booking_id], references: [id])
+  users       users    @relation(fields: [customer_id], references: [id])
+  hotels      hotels   @relation(fields: [hotel_id], references: [id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model room_inventory {
+  room_type_id    BigInt
+  stay_date       DateTime   @db.Date
+  total_allotment Int
+  booked_count    Int        @default(0)
+  held_count      Int        @default(0)
+  nightly_price   Decimal    @db.Decimal(18, 0)
+  is_closed       Boolean    @default(false)
+  updated_at      DateTime   @default(now()) @db.Timestamptz(6)
+  room_types      room_types @relation(fields: [room_type_id], references: [id])
+
+  @@id([room_type_id, stay_date])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model room_types {
+  id                  BigInt                @id @default(autoincrement())
+  hotel_id            BigInt
+  code                String                @db.VarChar(50)
+  name                String                @db.VarChar(150)
+  description         String?
+  max_adults          Int                   @db.SmallInt
+  max_children        Int                   @default(0) @db.SmallInt
+  base_price          Decimal               @db.Decimal(18, 0)
+  total_rooms         Int
+  is_active           Boolean               @default(true)
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime              @default(now()) @db.Timestamptz(6)
+  booking_items       booking_items[]
+  booking_night_rates booking_night_rates[]
+  room_inventory      room_inventory[]
+  hotels              hotels                @relation(fields: [hotel_id], references: [id])
+  rooms               rooms[]
+
+  @@unique([hotel_id, code], map: "uq_room_types_hotel_code")
+  @@unique([id, hotel_id], map: "uq_room_types_id_hotel")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model rooms {
+  id            BigInt          @id @default(autoincrement())
+  room_type_id  BigInt
+  room_number   String          @db.VarChar(30)
+  floor         Int?            @db.SmallInt
+  status        String          @default("AVAILABLE") @db.VarChar(20)
+  created_at    DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime        @default(now()) @db.Timestamptz(6)
+  booking_items booking_items[]
+  room_types    room_types      @relation(fields: [room_type_id], references: [id])
+
+  @@unique([id, room_type_id], map: "uq_rooms_id_type")
+  @@unique([room_type_id, room_number], map: "uq_rooms_type_number")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model users {
+  id                                                   BigInt             @id @default(autoincrement())
+  email                                                String             @unique @db.VarChar(255)
+  password_hash                                        String             @db.VarChar(255)
+  full_name                                            String             @db.VarChar(150)
+  phone                                                String?            @db.VarChar(20)
+  role                                                 String             @db.VarChar(20)
+  is_active                                            Boolean            @default(true)
+  created_at                                           DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at                                           DateTime           @default(now()) @db.Timestamptz(6)
+  audit_logs                                           audit_logs[]
+  bookings                                             bookings[]
+  partner_profiles_partner_profiles_user_idTousers     partner_profiles?  @relation("partner_profiles_user_idTousers")
+  partner_profiles_partner_profiles_verified_byTousers partner_profiles[] @relation("partner_profiles_verified_byTousers")
+  reviews                                              reviews[]
+}
