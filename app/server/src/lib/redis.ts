@@ -95,13 +95,18 @@ export async function cacheDelPattern(pattern: string): Promise<void> {
   }
 }
 
-/** Returns the current O(1) search cache version token. */
+/** Returns the current O(1) search cache version token, initializing it to `'1'` if missing. */
 export async function getSearchVersion(): Promise<string> {
   try {
-    if (!(await ensureConnected())) return '0';
-    return (await redisClient.get(SEARCH_VERSION_KEY)) ?? '0';
+    if (!(await ensureConnected())) return '1';
+    const current = await redisClient.get(SEARCH_VERSION_KEY);
+    if (current !== null) {
+      return current;
+    }
+    await redisClient.set(SEARCH_VERSION_KEY, '1', { NX: true });
+    return (await redisClient.get(SEARCH_VERSION_KEY)) ?? '1';
   } catch {
-    return '0';
+    return '1';
   }
 }
 

@@ -10,9 +10,13 @@ import {
   requestIdMiddleware,
 } from './middlewares/errorHandler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { bookingsRouter } from './modules/bookings/bookings.routes.js';
 import { catalogRouter } from './modules/catalog/catalog.routes.js';
 import { hotelsRouter } from './modules/hotels/hotels.routes.js';
+import { reportsRouter } from './modules/reports/reports.routes.js';
+import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { roomsRouter } from './modules/rooms/rooms.routes.js';
+import { searchRouter } from './modules/search/search.routes.js';
 
 /** Builds the Express application with security, Swagger UI, API v1 routes, and unified error handling. */
 export function createApp(): Express {
@@ -47,9 +51,13 @@ export function createApp(): Express {
 
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1', catalogRouter);
-  // Note: `/hotels/search` (Task 4) must be mounted before `hotelsRouter`'s `/hotels/:id`.
+  // Mount `/hotels/search` before `hotelsRouter`'s `/hotels/:id` so `/hotels/search` is never swallowed.
+  app.use('/api/v1', searchRouter);
   app.use('/api/v1', hotelsRouter);
   app.use('/api/v1', roomsRouter);
+  app.use('/api/v1', bookingsRouter);
+  app.use('/api/v1', reviewsRouter);
+  app.use('/api/v1', reportsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

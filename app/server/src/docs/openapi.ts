@@ -16,8 +16,12 @@ export const openApiSpec = {
     { name: 'System', description: 'Health check and service metadata' },
     { name: 'Auth', description: 'Registration, JWT login, and current user profile' },
     { name: 'Catalog', description: 'Public and admin location tree & amenity catalog' },
+    { name: 'Search', description: 'Public availability search (Q01 + Q04 + Q11 + Redis)' },
     { name: 'Hotels', description: 'Public hotel details, partner hotel management, and admin approval' },
     { name: 'Rooms', description: 'Partner policies, room types, physical rooms (Q19), and room inventory (BR06)' },
+    { name: 'Bookings', description: '5 atomic Stored Procedure booking flows, quotes, and reads' },
+    { name: 'Reviews', description: 'Post-stay customer reviews (BR12)' },
+    { name: 'Reports', description: 'Partner occupancy/payment/overview reports & admin audit logs' },
   ],
   components: {
     securitySchemes: {
@@ -242,6 +246,83 @@ export const openApiSpec = {
           },
         ],
       },
+      BookingQuoteRequest: {
+        type: 'object',
+        required: ['hotelId', 'checkInDate', 'checkOutDate', 'items'],
+        properties: {
+          hotelId: { type: 'string', example: '1' },
+          checkInDate: { type: 'string', format: 'date', example: '2026-12-20' },
+          checkOutDate: { type: 'string', format: 'date', example: '2026-12-22' },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['roomTypeId', 'quantity'],
+              properties: {
+                roomTypeId: { type: 'string', example: '2' },
+                quantity: { type: 'integer', minimum: 1, example: 1 },
+              },
+            },
+          },
+        },
+      },
+      BookingHoldRequest: {
+        type: 'object',
+        required: ['hotelId', 'checkInDate', 'checkOutDate', 'guestCount', 'items'],
+        properties: {
+          hotelId: { type: 'string', example: '1' },
+          checkInDate: { type: 'string', format: 'date', example: '2026-12-20' },
+          checkOutDate: { type: 'string', format: 'date', example: '2026-12-22' },
+          guestCount: { type: 'integer', minimum: 1, example: 2 },
+          holdMinutes: { type: 'integer', minimum: 1, maximum: 120, default: 15 },
+          items: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['roomTypeId', 'quantity'],
+              properties: {
+                roomTypeId: { type: 'string', example: '2' },
+                quantity: { type: 'integer', minimum: 1, example: 1 },
+              },
+            },
+          },
+        },
+      },
+      PayBookingRequest: {
+        type: 'object',
+        properties: {
+          method: {
+            type: 'string',
+            enum: ['MOCK_CARD', 'MOCK_BANK_TRANSFER', 'MOCK_WALLET'],
+            default: 'MOCK_CARD',
+          },
+        },
+      },
+      CancelBookingRequest: {
+        type: 'object',
+        properties: {
+          reason: { type: 'string', example: 'Khách hàng thay đổi lịch trình' },
+        },
+      },
+      CheckInBookingRequest: {
+        type: 'object',
+        required: ['roomIds'],
+        properties: {
+          roomIds: {
+            type: 'array',
+            items: { type: 'string' },
+            example: ['19', '20'],
+          },
+        },
+      },
+      CreateReviewRequest: {
+        type: 'object',
+        required: ['rating'],
+        properties: {
+          rating: { type: 'integer', minimum: 1, maximum: 5, example: 5 },
+          comment: { type: 'string', nullable: true, example: 'Phòng sạch đẹp, nhân viên nhiệt tình.' },
+        },
+      },
     },
   },
   paths: {
@@ -462,6 +543,26 @@ export const openApiSpec = {
             description: 'Amenity updated',
             content: { 'application/json': { schema: { $ref: '#/components/schemas/AmenityDto' } } },
           },
+        },
+      },
+    },
+    '/api/v1/hotels/search': {
+      get: {
+        tags: ['Search'],
+        summary: 'Search available approved hotels (Q01 + Q04 recursive + Q11 relational division + Redis 60s)',
+        parameters: [
+          { name: 'locationCode', in: 'query', schema: { type: 'string', example: 'VN-HN' } },
+          { name: 'checkIn', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          { name: 'checkOut', in: 'query', required: true, schema: { type: 'string', format: 'date' } },
+          { name: 'guests', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'roomsNeeded', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'amenityCodes', in: 'query', schema: { type: 'string', example: 'FREE_WIFI,POOL' } },
+          { name: 'starRating', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 5 } },
+          { name: 'bypassCache', in: 'query', schema: { type: 'boolean', default: false } },
+        ],
+        responses: {
+          200: { description: 'Matching hotels and available room types with cache hit metadata' },
+          400: { description: 'Invalid search query parameters' },
         },
       },
     },
@@ -721,6 +822,222 @@ export const openApiSpec = {
           200: { description: 'Upserted inventory rows' },
           400: { description: 'BR06 capacity check violated or invalid range' },
         },
+      },
+    },
+    '/api/v1/bookings/quote': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Calculate multi-room-type booking quote via fn_calculate_booking_quote',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BookingQuoteRequest' } } },
+        },
+        responses: {
+          200: { description: 'Computed quote totalAmount and nights' },
+          409: { description: 'Insufficient inventory or hotel unavailable' },
+        },
+      },
+    },
+    '/api/v1/bookings/hold': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Create atomic HOLD booking via sp_create_booking_hold and invalidate search cache',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/BookingHoldRequest' } } },
+        },
+        responses: {
+          201: { description: 'Booking held' },
+          409: { description: 'Insufficient room inventory' },
+        },
+      },
+    },
+    '/api/v1/bookings/me': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'List bookings belonging to authenticated customer',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'status', in: 'query', schema: { type: 'string' } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 } },
+        ],
+        responses: { 200: { description: 'Customer bookings list' } },
+      },
+    },
+    '/api/v1/bookings/{id}': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'Get booking detail with items, nightRates, and payments (BR01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Booking detail' },
+          403: { description: 'Forbidden (BR01)' },
+          404: { description: 'Booking not found' },
+        },
+      },
+    },
+    '/api/v1/bookings/{id}/pay': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Confirm booking payment idempotently via sp_confirm_booking_payment (BR01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+        ],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/PayBookingRequest' } } },
+        },
+        responses: {
+          200: { description: 'Booking payment confirmed' },
+          400: { description: 'Missing Idempotency-Key' },
+          409: { description: 'Expired hold or Idempotency-Key conflict' },
+        },
+      },
+    },
+    '/api/v1/bookings/{id}/cancel': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Cancel pre-check-in booking via sp_cancel_booking with policy snapshot refund (BR01 + BR07)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/CancelBookingRequest' } } },
+        },
+        responses: {
+          200: { description: 'Booking cancelled and inventory released' },
+          409: { description: 'Booking cannot be cancelled in current status' },
+        },
+      },
+    },
+    '/api/v1/partner/bookings/today-checkins': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'List CONFIRMED check-ins for today owned by partner (Q16, BR01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'hotelId', in: 'query', schema: { type: 'string' } },
+          { name: 'date', in: 'query', schema: { type: 'string', format: 'date' } },
+        ],
+        responses: { 200: { description: 'Today check-ins list' } },
+      },
+    },
+    '/api/v1/partner/bookings/{id}/check-in': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Assign physical rooms and check in booking via sp_check_in_booking (GiST 23P01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/CheckInBookingRequest' } } },
+        },
+        responses: {
+          200: { description: 'Checked in successfully' },
+          409: { description: 'Room schedule overlap (ROOM_SCHEDULE_OVERLAP) or invalid status' },
+        },
+      },
+    },
+    '/api/v1/partner/bookings/{id}/check-out': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Complete stay and release rooms via sp_check_out_booking',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Checked out successfully' },
+          409: { description: 'Booking not CHECKED_IN' },
+        },
+      },
+    },
+    '/api/v1/admin/jobs/release-expired-holds': {
+      post: {
+        tags: ['Bookings'],
+        summary: 'Trigger sp_release_expired_holds and bump search cache version (ADMIN)',
+        security: [{ bearerAuth: [] }],
+        responses: { 200: { description: 'Released expired holds count' } },
+      },
+    },
+    '/api/v1/bookings/{id}/review': {
+      post: {
+        tags: ['Reviews'],
+        summary: 'Submit 1-5 star review for COMPLETED booking (BR01 + BR12 trigger)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/CreateReviewRequest' } } },
+        },
+        responses: {
+          201: { description: 'Review created' },
+          400: { description: 'Booking is not COMPLETED' },
+          409: { description: 'Duplicate review for booking' },
+        },
+      },
+    },
+    '/api/v1/hotels/{id}/reviews': {
+      get: {
+        tags: ['Reviews'],
+        summary: 'List public reviews for an approved active hotel',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 } },
+        ],
+        responses: { 200: { description: 'Paginated hotel reviews' } },
+      },
+    },
+    '/api/v1/partner/reports/occupancy': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Partner occupancy report from v_hotel_daily_occupancy + Q09 (BR01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'hotelId', in: 'query', schema: { type: 'string' } },
+          { name: 'from', in: 'query', schema: { type: 'string', format: 'date' } },
+          { name: 'to', in: 'query', schema: { type: 'string', format: 'date' } },
+        ],
+        responses: { 200: { description: 'Occupancy report' } },
+      },
+    },
+    '/api/v1/partner/reports/payments': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Partner payment report from v_hotel_payment_summary + Q08 + Q10 (BR01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'hotelId', in: 'query', schema: { type: 'string' } }],
+        responses: { 200: { description: 'Payments summary, monthly breakdown, and daily cumulative net' } },
+      },
+    },
+    '/api/v1/partner/reports/overview': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Partner operational overview via Q13, Q14, Q17 (BR01)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'hotelId', in: 'query', schema: { type: 'string' } }],
+        responses: { 200: { description: 'Cancellation rate, monthly occupancy, unreviewed completed bookings' } },
+      },
+    },
+    '/api/v1/admin/audit-logs': {
+      get: {
+        tags: ['Reports'],
+        summary: 'Query paginated audit_logs with entity/actor/date filters (ADMIN, Q20)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'entityType', in: 'query', schema: { type: 'string' } },
+          { name: 'entityId', in: 'query', schema: { type: 'string' } },
+          { name: 'actorId', in: 'query', schema: { type: 'string' } },
+          { name: 'action', in: 'query', schema: { type: 'string' } },
+          { name: 'from', in: 'query', schema: { type: 'string' } },
+          { name: 'to', in: 'query', schema: { type: 'string' } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 25 } },
+        ],
+        responses: { 200: { description: 'Paginated audit logs' } },
       },
     },
   },

@@ -147,6 +147,17 @@ describe('mapDbErrorToHttp', () => {
     const original = new AppError(422, 'CUSTOM_ERROR', 'Custom message');
     expect(mapDbErrorToHttp(original)).toBe(original);
   });
+
+  it('extracts inner PostgresError token when wrapped by Prisma ORM ConnectorError', () => {
+    const err = {
+      message:
+        'Invalid `prisma.reviews.create()` invocation:\nConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "P0001", message: "REVIEW_REQUIRES_COMPLETED_BOOKING", severity: "ERROR", detail: Some("..."), column: None, hint: None }), transient: false })',
+    };
+    expect(mapDbErrorToHttp(err)).toMatchObject({
+      status: 400,
+      code: 'REVIEW_REQUIRES_COMPLETED_BOOKING',
+    });
+  });
 });
 
 describe('toJsonSafe', () => {

@@ -59,7 +59,9 @@ interface RawDbErrorShape {
 }
 
 function extractPgToken(rawMessage: string): string {
-  const cleaned = rawMessage.replace(/^ERROR:\s*/i, '').trim();
+  const embeddedMessageMatch = /PostgresError\s*\{[^}]*message:\s*"([^"]+)"/i.exec(rawMessage);
+  const target = embeddedMessageMatch?.[1] ?? rawMessage;
+  const cleaned = target.replace(/^ERROR:\s*/i, '').trim();
   const match = /^([A-Z][A-Z0-9_]+)\b/.exec(cleaned);
   return match?.[1] ?? cleaned;
 }
@@ -67,6 +69,21 @@ function extractPgToken(rawMessage: string): string {
 function extractEmbeddedPgCode(rawMessage: string): string | undefined {
   const match = /PostgresError\s*\{\s*code:\s*"([A-Z0-9]{5})"/i.exec(rawMessage);
   return match?.[1];
+}
+
+/** Extracts the PostgreSQL SQLSTATE (or Prisma error code) from a raw or Prisma-wrapped error. */
+export function extractSqlState(err: unknown): string | undefined {
+  const candidate = (typeof err === 'object' && err !== null ? err : {}) as RawDbErrorShape;
+  const prismaCode = typeof candidate.code === 'string' ? candidate.code : undefined;
+  const metaCode = typeof candidate.meta?.code === 'string' ? candidate.meta.code : undefined;
+  const rawPgMessage =
+    typeof candidate.meta?.message === 'string'
+      ? candidate.meta.message
+      : typeof candidate.message === 'string'
+        ? candidate.message
+        : '';
+
+  return metaCode ?? prismaCode ?? extractEmbeddedPgCode(rawPgMessage);
 }
 
 /** Maps Prisma and PostgreSQL exceptions (including P2010-wrapped SQLSTATEs) to AppError. */
@@ -77,8 +94,6 @@ export function mapDbErrorToHttp(err: unknown): AppError {
 
   const candidate = (typeof err === 'object' && err !== null ? err : {}) as RawDbErrorShape;
   const prismaCode = typeof candidate.code === 'string' ? candidate.code : undefined;
-  const metaCode = typeof candidate.meta?.code === 'string' ? candidate.meta.code : undefined;
-
   const rawPgMessage =
     typeof candidate.meta?.message === 'string'
       ? candidate.meta.message
@@ -86,7 +101,7 @@ export function mapDbErrorToHttp(err: unknown): AppError {
         ? candidate.message
         : 'Database error';
 
-  const sqlState = metaCode ?? prismaCode ?? extractEmbeddedPgCode(rawPgMessage);
+  const sqlState = extractSqlState(err);
 
   const token = extractPgToken(rawPgMessage);
 
