@@ -102,19 +102,32 @@ export function HotelDetailPage() {
 
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
     setLoadingPage(true);
     setError(null);
-    Promise.all([api.getPublicHotelDetail(id), loadAvailability(false)])
-      .then(([detail]) => {
-        setHotel(detail);
+    api
+      .getPublicHotelDetail(id)
+      .then((detail) => {
+        if (!cancelled) setHotel(detail);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err : 'Không tải được thông tin khách sạn');
+        if (!cancelled) {
+          setError(err instanceof Error ? err : 'Không tải được thông tin khách sạn');
+        }
       })
       .finally(() => {
-        setLoadingPage(false);
+        if (!cancelled) setLoadingPage(false);
       });
-  }, [id, loadAvailability]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    void loadAvailability(false).catch(() => {
+      // Non-blocking availability refresh when changing stay dates
+    });
+  }, [loadAvailability]);
 
   const selectedItems = useMemo(
     () =>
@@ -167,7 +180,12 @@ export function HotelDetailPage() {
   async function handleHoldBooking() {
     if (!id || selectedItems.length === 0) return;
     if (!user) {
-      navigate('/login', { state: { from: `/hotels/${id}` } });
+      const qs = new URLSearchParams({
+        checkIn,
+        checkOut,
+        guests: String(guestCount),
+      }).toString();
+      navigate('/login', { state: { from: `/hotels/${id}?${qs}` } });
       return;
     }
     setError(null);

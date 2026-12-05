@@ -1,13 +1,23 @@
-export type ConflictKind = 'INVENTORY_EXHAUSTED' | 'ROOM_OVERLAP' | 'OTHER_CONFLICT' | null;
+export type ConflictKind =
+  | 'INVENTORY_EXHAUSTED'
+  | 'ROOM_OVERLAP'
+  | 'ROOM_UNAVAILABLE'
+  | 'OTHER_CONFLICT'
+  | null;
 
 const INVENTORY_CONFLICT_CODES = new Set([
   'INSUFFICIENT_ROOM_INVENTORY',
   'ROOM_INVENTORY_CLOSED',
-  'ROOM_INVENTORY_CONFLICT',
+  'MISSING_INVENTORY_CALENDAR',
   'P0002',
 ]);
 
 const OVERLAP_CONFLICT_CODES = new Set(['ROOM_SCHEDULE_OVERLAP', '23P01']);
+
+const ROOM_UNAVAILABLE_CODES = new Set([
+  'ASSIGNED_ROOM_NOT_AVAILABLE',
+  'ASSIGNED_ROOM_OUT_OF_SERVICE',
+]);
 
 /** Normalized API error matching backend `{ error: { code, message, details?, requestId } }`. */
 export class ApiClientError extends Error {
@@ -39,6 +49,7 @@ export class ApiClientError extends Error {
     if (this.status !== 409) return null;
     if (INVENTORY_CONFLICT_CODES.has(this.code)) return 'INVENTORY_EXHAUSTED';
     if (OVERLAP_CONFLICT_CODES.has(this.code)) return 'ROOM_OVERLAP';
+    if (ROOM_UNAVAILABLE_CODES.has(this.code)) return 'ROOM_UNAVAILABLE';
     return 'OTHER_CONFLICT';
   }
 }

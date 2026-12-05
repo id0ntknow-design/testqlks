@@ -138,6 +138,7 @@ export function PartnerReceptionPage() {
     setError(null);
     setAutoRefreshedMsg(null);
     setIncludeBusyForGistDemo(false);
+    setAllRoomsByType({});
     try {
       const detail = await api.getBookingDetail(bookingId);
       setCheckinDetail(detail);
@@ -151,8 +152,13 @@ export function PartnerReceptionPage() {
 
   async function handleToggleGistDemo(checked: boolean) {
     setIncludeBusyForGistDemo(checked);
-    if (checkinDetail && checked && Object.keys(allRoomsByType).length === 0) {
-      await loadCheckinRoomChoices(checkinDetail, true);
+    if (checkinDetail && checked) {
+      const missingType = checkinDetail.items.some(
+        (it) => !(it.roomTypeId in allRoomsByType),
+      );
+      if (missingType) {
+        await loadCheckinRoomChoices(checkinDetail, true);
+      }
     }
   }
 
@@ -382,7 +388,7 @@ export function PartnerReceptionPage() {
                 checked={includeBusyForGistDemo}
                 onChange={(e) => void handleToggleGistDemo(e.target.checked)}
               />
-              <span>Hiện tất cả phòng (để demo lỗi 23P01 GiST nếu chọn phòng đang bận)</span>
+              <span>Hiện tất cả phòng (demo xung đột 409 P0002 / 23P01 GiST khi chọn phòng bận hoặc trùng lịch)</span>
             </label>
           </div>
 

@@ -60,7 +60,7 @@ export function AdminAuditLogsPage() {
           <ClipboardList className="h-5 w-5 text-primary" aria-hidden="true" />
           <div>
             <h1 className="text-2xl font-extrabold text-slate-900">
-              Nhật ký Hệ thống Bất biến (`audit_logs` · Q20)
+              Nhật ký Hệ thống Bất biến (<code className="font-mono text-primary">audit_logs</code> · Q20)
             </h1>
             <p className="text-sm text-slate-600">
               Ghi nhận tự động qua PostgreSQL Trigger kèm <code className="font-mono text-xs">actor_id</code>, trạng thái JSONB <code className="font-mono text-xs">old_data / new_data</code>.

@@ -35,6 +35,10 @@ export function ConflictAlertBanner({
     title = 'Xung đột lịch phòng vật lý HTTP 409 · Ràng buộc GiST (23P01)';
     guidance =
       'Ràng buộc EXCLUDE USING GiST đã chặn gán phòng vật lý do bị trùng khoảng ngày lưu trú (stay_period). Hệ thống đã tự động làm mới danh sách phòng trống Q19.';
+  } else if (isConflict && kind === 'ROOM_UNAVAILABLE') {
+    title = 'Phòng vật lý không khả dụng HTTP 409 · Ràng buộc phòng (P0002)';
+    guidance =
+      'Phòng được chọn hiện đang OCCUPIED, MAINTENANCE hoặc OUT_OF_SERVICE. Hệ thống đã tự động làm mới danh sách phòng trống Q19.';
   } else if (isConflict) {
     title = `Xung đột dữ liệu HTTP 409 (${apiErr?.code ?? 'CONFLICT'})`;
     guidance =

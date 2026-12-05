@@ -27,6 +27,20 @@ describe('Task 7 Frontend Smoke & Error Handling', () => {
     });
     expect(gistErr.isConflict409).toBe(true);
     expect(gistErr.conflictKind).toBe('ROOM_OVERLAP');
+
+    const missingInvErr = new ApiClientError({
+      status: 409,
+      code: 'MISSING_INVENTORY_CALENDAR',
+      message: 'Chưa mở lịch quỹ phòng',
+    });
+    expect(missingInvErr.conflictKind).toBe('INVENTORY_EXHAUSTED');
+
+    const roomUnavailErr = new ApiClientError({
+      status: 409,
+      code: 'ASSIGNED_ROOM_NOT_AVAILABLE',
+      message: 'Phòng không sẵn sàng',
+    });
+    expect(roomUnavailErr.conflictKind).toBe('ROOM_UNAVAILABLE');
   });
 
   it('renders ConflictAlertBanner for 409 conflicts and invokes live refresh callback', () => {

@@ -72,6 +72,12 @@ export function PartnerHotelsPage() {
   const [taxCode, setTaxCode] = useState(user?.partnerProfile?.taxCode ?? '');
   const [contactPhone, setContactPhone] = useState(user?.partnerProfile?.contactPhone ?? '');
 
+  useEffect(() => {
+    setBusinessName(user?.partnerProfile?.businessName ?? '');
+    setTaxCode(user?.partnerProfile?.taxCode ?? '');
+    setContactPhone(user?.partnerProfile?.contactPhone ?? '');
+  }, [user]);
+
   // Create Hotel form
   const [showCreateHotel, setShowCreateHotel] = useState(false);
   const [hotelCode, setHotelCode] = useState('');
@@ -114,19 +120,21 @@ export function PartnerHotelsPage() {
       setHotels(hotelsRes.items);
       const flat = flattenLocations(locRes.items);
       setLocations(flat);
-      if (!hotelLocationId && flat.length > 0) {
-        setHotelLocationId(flat[flat.length - 1]!.id);
+      if (flat.length > 0) {
+        setHotelLocationId((prev) => prev || flat[flat.length - 1]!.id);
       }
       setAmenities(amRes.items);
-      if (!selectedHotelId && hotelsRes.items.length > 0) {
-        setSelectedHotelId(hotelsRes.items[0]!.id);
+      if (hotelsRes.items.length > 0) {
+        setSelectedHotelId((prev) =>
+          prev && hotelsRes.items.some((h) => h.id === prev) ? prev : hotelsRes.items[0]!.id,
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err : 'Không tải được dữ liệu đối tác');
     } finally {
       setLoading(false);
     }
-  }, [selectedHotelId, hotelLocationId]);
+  }, []);
 
   const loadHotelChildren = useCallback(async () => {
     if (!selectedHotelId) return;
