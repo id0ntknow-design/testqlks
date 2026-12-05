@@ -125,6 +125,14 @@ describe('mapDbErrorToHttp', () => {
       status: 409,
       code: 'REFERENCED_RECORD_IN_USE',
     });
+    expect(
+      mapDbErrorToHttp({
+        message: 'ConnectorError(QueryError(PostgresError { code: "23001", message: "violates RESTRICT" }))',
+      }),
+    ).toMatchObject({
+      status: 409,
+      code: 'REFERENCED_RECORD_IN_USE',
+    });
     expect(mapDbErrorToHttp({ code: 'P2010', meta: { code: '42501', message: 'permission denied' } })).toMatchObject({
       status: 403,
       code: 'DB_PERMISSION_DENIED',

@@ -64,6 +64,11 @@ function extractPgToken(rawMessage: string): string {
   return match?.[1] ?? cleaned;
 }
 
+function extractEmbeddedPgCode(rawMessage: string): string | undefined {
+  const match = /PostgresError\s*\{\s*code:\s*"([A-Z0-9]{5})"/i.exec(rawMessage);
+  return match?.[1];
+}
+
 /** Maps Prisma and PostgreSQL exceptions (including P2010-wrapped SQLSTATEs) to AppError. */
 export function mapDbErrorToHttp(err: unknown): AppError {
   if (err instanceof AppError) {
@@ -73,7 +78,6 @@ export function mapDbErrorToHttp(err: unknown): AppError {
   const candidate = (typeof err === 'object' && err !== null ? err : {}) as RawDbErrorShape;
   const prismaCode = typeof candidate.code === 'string' ? candidate.code : undefined;
   const metaCode = typeof candidate.meta?.code === 'string' ? candidate.meta.code : undefined;
-  const sqlState = metaCode ?? prismaCode;
 
   const rawPgMessage =
     typeof candidate.meta?.message === 'string'
@@ -81,6 +85,8 @@ export function mapDbErrorToHttp(err: unknown): AppError {
       : typeof candidate.message === 'string'
         ? candidate.message
         : 'Database error';
+
+  const sqlState = metaCode ?? prismaCode ?? extractEmbeddedPgCode(rawPgMessage);
 
   const token = extractPgToken(rawPgMessage);
 
