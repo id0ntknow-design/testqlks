@@ -915,6 +915,23 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/v1/partner/bookings': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'List paginated bookings for hotels owned by partner (BR01, omits stay_period)',
+        security: [{ bearerAuth: [] }],
+        parameters: [
+          { name: 'hotelId', in: 'query', schema: { type: 'string' } },
+          { name: 'status', in: 'query', schema: { type: 'string' } },
+          { name: 'page', in: 'query', schema: { type: 'integer', default: 1 } },
+          { name: 'pageSize', in: 'query', schema: { type: 'integer', default: 20 } },
+        ],
+        responses: {
+          200: { description: 'Paginated partner bookings' },
+          403: { description: 'Forbidden (hotel not owned by partner)' },
+        },
+      },
+    },
     '/api/v1/partner/bookings/today-checkins': {
       get: {
         tags: ['Bookings'],

@@ -8,6 +8,7 @@ import type {
   BookingHoldInput,
   BookingQuoteInput,
   ListMyBookingsQuery,
+  ListPartnerBookingsQuery,
   TodayCheckinsQuery,
 } from './bookings.schema.js';
 
@@ -626,6 +627,126 @@ export async function listPartnerTodayCheckins(
     totalAmount: Number(row.total_amount),
     roomsNeeded: Number(row.rooms_needed),
   }));
+}
+
+/** Lists paginated bookings across hotels owned by the partner (BR01, omits `stay_period`). */
+export async function listPartnerBookings(
+  partnerId: bigint,
+  query: ListPartnerBookingsQuery,
+) {
+  if (query.hotelId !== undefined) {
+    await assertHotelOwnership(partnerId, query.hotelId);
+  }
+
+  const where: Prisma.bookingsWhereInput = {
+    hotels: {
+      partner_id: partnerId,
+      ...(query.hotelId !== undefined ? { id: query.hotelId } : {}),
+    },
+    ...(query.status !== undefined ? { status: query.status } : {}),
+  };
+
+  const skip = (query.page - 1) * query.pageSize;
+
+  const [total, rows] = await Promise.all([
+    prisma.bookings.count({ where }),
+    prisma.bookings.findMany({
+      where,
+      orderBy: [{ check_in_date: 'asc' }, { id: 'desc' }],
+      skip,
+      take: query.pageSize,
+      select: {
+        id: true,
+        booking_code: true,
+        hotel_id: true,
+        check_in_date: true,
+        check_out_date: true,
+        guest_count: true,
+        status: true,
+        total_amount: true,
+        hold_expires_at: true,
+        cancelled_at: true,
+        created_at: true,
+        users: {
+          select: { id: true, full_name: true, email: true, phone: true },
+        },
+        hotels: {
+          select: { id: true, code: true, name: true },
+        },
+        booking_items_booking_items_booking_idTobookings: {
+          orderBy: { line_no: 'asc' },
+          select: {
+            line_no: true,
+            room_type_id: true,
+            assigned_room_id: true,
+            quantity: true,
+            nights: true,
+            unit_price_avg: true,
+            line_total: true,
+            is_active_stay: true,
+            room_types: {
+              select: { code: true, name: true },
+            },
+            rooms: {
+              select: { id: true, room_number: true, floor: true },
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    pagination: {
+      page: query.page,
+      pageSize: query.pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.pageSize)),
+    },
+    items: rows.map((row) => ({
+      id: row.id.toString(),
+      bookingCode: row.booking_code,
+      hotelId: row.hotel_id.toString(),
+      hotel: {
+        id: row.hotels.id.toString(),
+        code: row.hotels.code,
+        name: row.hotels.name,
+      },
+      customer: {
+        id: row.users.id.toString(),
+        fullName: row.users.full_name,
+        email: row.users.email,
+        phone: row.users.phone,
+      },
+      checkInDate: row.check_in_date.toISOString().slice(0, 10),
+      checkOutDate: row.check_out_date.toISOString().slice(0, 10),
+      guestCount: row.guest_count,
+      status: row.status,
+      totalAmount: Number(row.total_amount),
+      holdExpiresAt: row.hold_expires_at ? row.hold_expires_at.toISOString() : null,
+      cancelledAt: row.cancelled_at ? row.cancelled_at.toISOString() : null,
+      createdAt: row.created_at.toISOString(),
+      items: row.booking_items_booking_items_booking_idTobookings.map((item) => ({
+        lineNo: item.line_no,
+        roomTypeId: item.room_type_id.toString(),
+        roomTypeCode: item.room_types.code,
+        roomTypeName: item.room_types.name,
+        assignedRoomId: item.assigned_room_id !== null ? item.assigned_room_id.toString() : null,
+        assignedRoom: item.rooms
+          ? {
+              id: item.rooms.id.toString(),
+              roomNumber: item.rooms.room_number,
+              floor: item.rooms.floor,
+            }
+          : null,
+        quantity: item.quantity,
+        nights: item.nights,
+        unitPriceAvg: Number(item.unit_price_avg),
+        lineTotal: Number(item.line_total),
+        isActiveStay: item.is_active_stay,
+      })),
+    })),
+  };
 }
 
 async function assertPartnerOwnsBooking(partnerId: bigint, bookingId: bigint): Promise<void> {

@@ -89,6 +89,14 @@ export const todayCheckinsQuerySchema = z.object({
   date: isoDateSchema.optional(),
 });
 
+/** Validates `GET /api/v1/partner/bookings` query params. */
+export const listPartnerBookingsQuerySchema = z.object({
+  hotelId: z.coerce.bigint().positive().optional(),
+  status: z.enum(BOOKING_STATUSES).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export type BookingQuoteInput = z.infer<typeof bookingQuoteSchema>;
 export type BookingHoldInput = z.infer<typeof bookingHoldSchema>;
 export type PayBookingInput = z.infer<typeof payBookingSchema>;
@@ -96,3 +104,4 @@ export type CancelBookingInput = z.infer<typeof cancelBookingSchema>;
 export type CheckInBookingInput = z.infer<typeof checkInBookingSchema>;
 export type ListMyBookingsQuery = z.infer<typeof listMyBookingsQuerySchema>;
 export type TodayCheckinsQuery = z.infer<typeof todayCheckinsQuerySchema>;
+export type ListPartnerBookingsQuery = z.infer<typeof listPartnerBookingsQuerySchema>;

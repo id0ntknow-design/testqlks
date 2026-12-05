@@ -722,6 +722,33 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
     expect(
       todayRes.body.items.some((b: { bookingCode: string }) => b.bookingCode === 'BK-DEMO-CNF04'),
     ).toBe(true);
+
+    // 3) Partner bookings list (`GET /api/v1/partner/bookings`, BR01 enforced, omits stay_period)
+    const partnerBookingsRes = await request(app)
+      .get(`/api/v1/partner/bookings?hotelId=${hotelId}`)
+      .set('Authorization', `Bearer ${partnerAToken}`);
+    expect(partnerBookingsRes.status).toBe(200);
+    expect(partnerBookingsRes.body.items.some((b: { id: string }) => b.id === booking1Id)).toBe(true);
+    expect(partnerBookingsRes.body.items[0].items[0].stay_period).toBeUndefined();
+
+    const forbiddenPartnerListRes = await request(app)
+      .get(`/api/v1/partner/bookings?hotelId=${hotelId}`)
+      .set('Authorization', `Bearer ${partnerBToken}`);
+    expect(forbiddenPartnerListRes.status).toBe(403);
+
+    // 4) Seeded demo accounts login via Demo@123456
+    for (const demo of [
+      { email: 'an.nguyen@example.vn', role: 'CUSTOMER' },
+      { email: 'doitac.hanoi@hotelota.vn', role: 'PARTNER' },
+      { email: 'admin@hotelota.vn', role: 'ADMIN' },
+    ]) {
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: demo.email,
+        password: env.DEMO_SEED_PASSWORD,
+      });
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.body.user.role).toBe(demo.role);
+    }
   });
 
   it('Partner reports (occupancy, payments, overview) read Views & Q08/Q09/Q10/Q13/Q14/Q17 scoped by BR01, and Admin audit-logs returns Q20 logs', async () => {

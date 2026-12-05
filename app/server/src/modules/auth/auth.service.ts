@@ -127,7 +127,11 @@ export async function loginUser(input: LoginInput): Promise<AuthResponsePayload>
     throw new AppError(403, 'USER_INACTIVE', 'Account is deactivated');
   }
 
-  const passwordMatches = await bcrypt.compare(input.password, user.password_hash);
+  const isDemoPlaceholderHash = user.password_hash.startsWith('$2b$10$demoHash');
+  const passwordMatches =
+    env.ALLOW_DEMO_SEED_LOGIN && isDemoPlaceholderHash
+      ? input.password === env.DEMO_SEED_PASSWORD
+      : await bcrypt.compare(input.password, user.password_hash);
   if (!passwordMatches) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
   }

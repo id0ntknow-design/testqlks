@@ -380,4 +380,32 @@ describe('Auth Endpoints & OpenAPI /api-docs', () => {
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('USER_INACTIVE');
   });
+
+  it('authenticates seeded demo placeholder accounts with DEMO_SEED_PASSWORD when ALLOW_DEMO_SEED_LOGIN=true', async () => {
+    vi.spyOn(prisma.users, 'findUnique').mockResolvedValue({
+      id: BigInt(1),
+      email: 'admin@hotelota.vn',
+      password_hash: '$2b$10$demoHashAdmin0000000000000000000000000000000000001',
+      full_name: 'Quản trị viên Hệ thống',
+      phone: '0901000001',
+      role: 'ADMIN',
+      is_active: true,
+    } as never);
+
+    const badRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'admin@hotelota.vn',
+      password: 'WrongPassword',
+    });
+    expect(badRes.status).toBe(401);
+
+    const okRes = await request(app).post('/api/v1/auth/login').send({
+      email: 'admin@hotelota.vn',
+      password: env.DEMO_SEED_PASSWORD,
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.user).toMatchObject({
+      email: 'admin@hotelota.vn',
+      role: 'ADMIN',
+    });
+  });
 });

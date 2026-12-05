@@ -16,6 +16,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   REDIS_ENABLED: booleanFromEnv,
+  ALLOW_DEMO_SEED_LOGIN: booleanFromEnv,
+  DEMO_SEED_PASSWORD: z.string().min(6).default('Demo@123456'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   JWT_EXPIRES_IN: z.string().min(1).default('7d'),
   CORS_ORIGINS: z

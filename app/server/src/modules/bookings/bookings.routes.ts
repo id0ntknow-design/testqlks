@@ -9,9 +9,11 @@ import {
   cancelBookingSchema,
   checkInBookingSchema,
   listMyBookingsQuerySchema,
+  listPartnerBookingsQuerySchema,
   payBookingSchema,
   todayCheckinsQuerySchema,
   type ListMyBookingsQuery,
+  type ListPartnerBookingsQuery,
   type TodayCheckinsQuery,
 } from './bookings.schema.js';
 import {
@@ -21,6 +23,7 @@ import {
   getBookingDetail,
   holdBooking,
   listMyBookings,
+  listPartnerBookings,
   listPartnerTodayCheckins,
   payBooking,
   quoteBooking,
@@ -114,6 +117,21 @@ bookingsRouter.post(
     const params = req.params as unknown as { id: bigint };
     const idempotencyKey = req.header('idempotency-key')?.trim() || null;
     const result = await cancelBooking(req.user, params.id, req.body.reason, idempotencyKey);
+    res.status(200).json(result);
+  },
+);
+
+bookingsRouter.get(
+  '/partner/bookings',
+  requireAuth,
+  requireRole('PARTNER'),
+  validateQuery(listPartnerBookingsQuerySchema),
+  async (req, res) => {
+    if (!req.user) {
+      throw new AppError(401, 'UNAUTHORIZED', 'Authentication token is required');
+    }
+    const query = req.query as unknown as ListPartnerBookingsQuery;
+    const result = await listPartnerBookings(req.user.id, query);
     res.status(200).json(result);
   },
 );
