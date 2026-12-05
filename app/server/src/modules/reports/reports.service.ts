@@ -1,11 +1,11 @@
 import { Prisma } from '@prisma/client';
-import { isValidIsoDate } from '../../lib/dates.js';
 import { prisma } from '../../lib/prisma.js';
 import { assertHotelOwnership } from '../../middlewares/auth.js';
-import type {
-  AdminAuditLogsQuery,
-  PartnerHotelReportQuery,
-  PartnerOccupancyQuery,
+import {
+  parseAuditBoundaryDate,
+  type AdminAuditLogsQuery,
+  type PartnerHotelReportQuery,
+  type PartnerOccupancyQuery,
 } from './reports.schema.js';
 
 interface DailyOccupancyRow {
@@ -399,21 +399,14 @@ function extractAuditState(data: Prisma.JsonValue | null): string | null {
   return null;
 }
 
-function parseBoundaryDate(value: string, bound: 'start' | 'end'): Date {
-  if (isValidIsoDate(value)) {
-    return new Date(`${value}T${bound === 'start' ? '00:00:00.000Z' : '23:59:59.999Z'}`);
-  }
-  return new Date(value);
-}
-
 /** Queries paginated `audit_logs` for ADMIN with entity, actor, action, and date-range filters (`Q20`). */
 export async function listAdminAuditLogs(query: AdminAuditLogsQuery) {
   const createdAtFilter: Prisma.DateTimeFilter = {};
   if (query.from !== undefined) {
-    createdAtFilter.gte = parseBoundaryDate(query.from, 'start');
+    createdAtFilter.gte = parseAuditBoundaryDate(query.from, 'start');
   }
   if (query.to !== undefined) {
-    createdAtFilter.lte = parseBoundaryDate(query.to, 'end');
+    createdAtFilter.lte = parseAuditBoundaryDate(query.to, 'end');
   }
 
   const where: Prisma.audit_logsWhereInput = {

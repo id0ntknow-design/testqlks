@@ -55,15 +55,21 @@ export const bookingHoldSchema = z
     path: ['checkOutDate'],
   });
 
-/** Validates `POST /api/v1/bookings/:id/pay` request body. */
-export const payBookingSchema = z.object({
-  method: z.enum(PAYMENT_METHODS).default('MOCK_CARD'),
-});
+/** Validates `POST /api/v1/bookings/:id/pay` request body (defaults to `MOCK_CARD` when bodyless). */
+export const payBookingSchema = z.preprocess(
+  (val) => (val === undefined ? {} : val),
+  z.object({
+    method: z.enum(PAYMENT_METHODS).default('MOCK_CARD'),
+  }),
+);
 
-/** Validates `POST /api/v1/bookings/:id/cancel` request body. */
-export const cancelBookingSchema = z.object({
-  reason: z.string().trim().min(1).max(1000).optional().default('Khách hàng yêu cầu hủy đơn'),
-});
+/** Validates `POST /api/v1/bookings/:id/cancel` request body (defaults reason when bodyless). */
+export const cancelBookingSchema = z.preprocess(
+  (val) => (val === undefined ? {} : val),
+  z.object({
+    reason: z.string().trim().min(1).max(1000).optional().default('Khách hàng yêu cầu hủy đơn'),
+  }),
+);
 
 /** Validates `POST /api/v1/partner/bookings/:id/check-in` request body. */
 export const checkInBookingSchema = z.object({

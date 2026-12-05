@@ -889,12 +889,12 @@ export const openApiSpec = {
           { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
         ],
         requestBody: {
-          required: true,
+          required: false,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/PayBookingRequest' } } },
         },
         responses: {
           200: { description: 'Booking payment confirmed' },
-          400: { description: 'Missing Idempotency-Key' },
+          400: { description: 'Missing/invalid Idempotency-Key or invalid payload' },
           409: { description: 'Expired hold or Idempotency-Key conflict' },
         },
       },
@@ -906,6 +906,7 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: {
+          required: false,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/CancelBookingRequest' } } },
         },
         responses: {

@@ -25,6 +25,7 @@ export const searchHotelsQuerySchema = z
       .trim()
       .min(1)
       .max(50)
+      .transform((value) => value.toUpperCase())
       .optional(),
     checkIn: isoDateSchema,
     checkOut: isoDateSchema,

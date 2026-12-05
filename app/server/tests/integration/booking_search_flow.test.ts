@@ -256,8 +256,10 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
     expect(matched1.availableRoomTypes[0].minAvailableRooms).toBe(1);
     expect(matched1.availableRoomTypes[0].estimatedTotalAmount).toBe(2200000);
 
-    // Second search hits Redis cache
-    const res2 = await request(app).get(`/api/v1/hotels/search?${queryStr}`);
+    // Second search hits Redis cache (also test lowercase locationCode normalization)
+    const res2 = await request(app).get(
+      `/api/v1/hotels/search?locationCode=vn-hn&checkIn=${checkIn1}&checkOut=${checkOut1}&guests=2&roomsNeeded=1&amenityCodes=FREE_WIFI,POOL&starRating=4`,
+    );
     expect(res2.status).toBe(200);
     if (env.REDIS_ENABLED) {
       expect(res2.body.cache.hit).toBe(true);
@@ -345,6 +347,15 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
       .send({ method: 'MOCK_CARD' });
     expect(missingKeyRes.status).toBe(400);
     expect(missingKeyRes.body.error.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
+
+    // Oversized Idempotency-Key (> 100 chars) -> 400 VALIDATION_ERROR
+    const longKeyRes = await request(app)
+      .post(`/api/v1/bookings/${booking1Id}/pay`)
+      .set('Authorization', `Bearer ${customerAToken}`)
+      .set('Idempotency-Key', 'x'.repeat(101))
+      .send({ method: 'MOCK_CARD' });
+    expect(longKeyRes.status).toBe(400);
+    expect(longKeyRes.body.error.code).toBe('VALIDATION_ERROR');
 
     // BR01: other customer cannot pay -> 403
     const otherCustPay = await request(app)
@@ -522,6 +533,35 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
     expect(cancelRes.body.status).toBe('CANCELLED');
     expect(cancelRes.body.refundAmount).toBe(2400000);
 
+    // Bodyless POST /pay and bodyless POST /cancel (Express 5 req.body === undefined) both return 200
+    const holdBodylessRes = await request(app)
+      .post('/api/v1/bookings/hold')
+      .set('Authorization', `Bearer ${customerAToken}`)
+      .send({
+        hotelId,
+        checkInDate: laterIn,
+        checkOutDate: laterOut,
+        guestCount: 2,
+        holdMinutes: 15,
+        items: [{ roomTypeId, quantity: 1 }],
+      });
+    expect(holdBodylessRes.status).toBe(201);
+    const bodylessBookingId = holdBodylessRes.body.bookingId;
+
+    const bodylessPayRes = await request(app)
+      .post(`/api/v1/bookings/${bodylessBookingId}/pay`)
+      .set('Authorization', `Bearer ${customerAToken}`)
+      .set('Idempotency-Key', `pay-bodyless-${suffix}`);
+    expect(bodylessPayRes.status).toBe(200);
+    expect(bodylessPayRes.body.status).toBe('CONFIRMED');
+
+    const bodylessCancelRes = await request(app)
+      .post(`/api/v1/bookings/${bodylessBookingId}/cancel`)
+      .set('Authorization', `Bearer ${customerAToken}`);
+    expect(bodylessCancelRes.status).toBe(200);
+    expect(bodylessCancelRes.body.status).toBe('CANCELLED');
+    expect(bodylessCancelRes.body.refundAmount).toBe(2400000);
+
     if (env.REDIS_ENABLED) {
       const verAfterCancel = Number(await getSearchVersion());
       expect(verAfterCancel).toBeGreaterThan(verBeforeCancel);
@@ -573,6 +613,7 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
     expect(meRes.status).toBe(200);
     expect(meRes.body.items.length).toBeGreaterThanOrEqual(3);
     expect(meRes.body.items.some((b: { id: string }) => b.id === booking1Id)).toBe(true);
+    expect(meRes.body.items[0].items[0].stay_period).toBeUndefined();
 
     // Detail as owner customer
     const detailCustRes = await request(app)
@@ -581,6 +622,7 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
     expect(detailCustRes.status).toBe(200);
     expect(detailCustRes.body.id).toBe(booking1Id);
     expect(detailCustRes.body.items).toHaveLength(1);
+    expect(detailCustRes.body.items[0].stay_period).toBeUndefined();
     expect(detailCustRes.body.nightRates).toHaveLength(2);
     expect(detailCustRes.body.payments).toHaveLength(1);
     expect(detailCustRes.body.totalCharged).toBe(2200000);
@@ -700,8 +742,8 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
     expect(payRepRes.status).toBe(200);
     expect(payRepRes.body.hotelSummaries).toHaveLength(1);
     expect(payRepRes.body.hotelSummaries[0].hotelId).toBe(hotelId);
-    expect(payRepRes.body.hotelSummaries[0].totalCharged).toBeGreaterThanOrEqual(4600000);
-    expect(payRepRes.body.hotelSummaries[0].totalRefunded).toBe(2400000);
+    expect(payRepRes.body.hotelSummaries[0].totalCharged).toBeGreaterThanOrEqual(7000000);
+    expect(payRepRes.body.hotelSummaries[0].totalRefunded).toBe(4800000);
     expect(payRepRes.body.hotelSummaries[0].netCollected).toBeGreaterThanOrEqual(2200000);
     expect(Array.isArray(payRepRes.body.monthlyBreakdown)).toBe(true);
     expect(Array.isArray(payRepRes.body.dailyCumulative)).toBe(true);
@@ -740,6 +782,25 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
       .set('Authorization', `Bearer ${adminToken}`);
     expect(auditHotelRes.status).toBe(200);
     expect(auditHotelRes.body.items.length).toBeGreaterThanOrEqual(1);
+
+    // Audit logs reject invalid/rolled-over dates and reversed ranges with 400 VALIDATION_ERROR
+    const invalidAuditDate1 = await request(app)
+      .get('/api/v1/admin/audit-logs?from=2026-02-31')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(invalidAuditDate1.status).toBe(400);
+    expect(invalidAuditDate1.body.error.code).toBe('VALIDATION_ERROR');
+
+    const invalidAuditDate2 = await request(app)
+      .get('/api/v1/admin/audit-logs?from=5')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(invalidAuditDate2.status).toBe(400);
+    expect(invalidAuditDate2.body.error.code).toBe('VALIDATION_ERROR');
+
+    const invalidAuditRange = await request(app)
+      .get('/api/v1/admin/audit-logs?from=2026-12-10&to=2026-12-05')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(invalidAuditRange.status).toBe(400);
+    expect(invalidAuditRange.body.error.code).toBe('VALIDATION_ERROR');
 
     // OpenAPI spec documents Task 4 endpoints
     const openApiRes = await request(app).get('/api-docs.json');

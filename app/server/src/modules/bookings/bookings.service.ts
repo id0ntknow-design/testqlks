@@ -154,6 +154,9 @@ export async function payBooking(
   if (!trimmedKey) {
     throw new AppError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'Idempotency-Key header is required');
   }
+  if (trimmedKey.length > 100) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Idempotency-Key must not exceed 100 characters');
+  }
 
   const booking = await prisma.bookings.findUnique({
     where: { id: bookingId },
@@ -210,6 +213,10 @@ export async function cancelBooking(
   reason: string,
   idempotencyKey: string | null,
 ): Promise<BookingCancelDto> {
+  if (idempotencyKey !== null && idempotencyKey.length > 100) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Idempotency-Key must not exceed 100 characters');
+  }
+
   const booking = await prisma.bookings.findUnique({
     where: { id: bookingId },
     select: {
