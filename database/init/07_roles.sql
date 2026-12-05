@@ -17,38 +17,34 @@ BEGIN
 END;
 $$;
 
--- Thu hồi quyền mặc định của PUBLIC trên schema public
+-- Thu hồi quyền mặc định của PUBLIC
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC;
+REVOKE ALL ON ALL PROCEDURES IN SCHEMA public FROM PUBLIC;
 
 GRANT ALL ON SCHEMA public TO db_migrator;
 GRANT USAGE ON SCHEMA public TO app_rw, reporting_ro;
 
--- 1. app_rw: Tài khoản kết nối ứng dụng Express/Prisma
+-- 1. app_rw: Tài khoản kết nối Express/Prisma
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO app_rw;
 GRANT DELETE ON
     hotel_amenities,
     booking_items,
-    booking_night_rates,
-    ticket_messages,
     cancellation_policies,
     rooms
     TO app_rw;
 
--- Chặn xóa trên các bảng tài chính, đơn đặt, nhật ký kiểm toán và tài khoản
 REVOKE DELETE ON
     users,
     partner_profiles,
     hotels,
     room_types,
     bookings,
+    booking_night_rates,
     payments,
     reviews,
-    support_tickets,
-    settlement_batches,
-    partner_payouts,
-    payout_items,
     audit_logs
     FROM app_rw;
 
@@ -56,7 +52,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO app_rw;
 GRANT EXECUTE ON ALL PROCEDURES IN SCHEMA public TO app_rw;
 
--- 2. reporting_ro: Chỉ được SELECT trên 3 view báo cáo/công khai
+-- 2. reporting_ro: Chỉ được SELECT trên 03 view được cấp
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM reporting_ro;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM reporting_ro;
 REVOKE ALL ON ALL PROCEDURES IN SCHEMA public FROM reporting_ro;
@@ -64,5 +60,5 @@ REVOKE ALL ON ALL PROCEDURES IN SCHEMA public FROM reporting_ro;
 GRANT SELECT ON
     v_public_hotel_listings,
     v_hotel_daily_occupancy,
-    v_partner_settlement_overview
+    v_hotel_payment_summary
     TO reporting_ro;
