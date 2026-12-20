@@ -201,7 +201,7 @@ export function PartnerHotelsPage() {
       });
       await refreshMe();
       setShowKycForm(false);
-      setNotice('Đã lưu hồ sơ doanh nghiệp KYC.');
+      setNotice('Đã lưu hồ sơ đối tác.');
     } catch (err) {
       setError(err instanceof Error ? err : 'Lưu hồ sơ đối tác thất bại');
     } finally {
@@ -365,17 +365,13 @@ export function PartnerHotelsPage() {
   const selectedHotel = hotels.find((h) => h.id === selectedHotelId) ?? null;
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page space-y-6">
       {/* Header + KYC Status */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
-              Quản lý Khách sạn, Hạng phòng & Quỹ phòng
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Quản lý tài sản lưu trú sở hữu (<code className="font-mono text-xs">BR01</code>), cập nhật giá/quỹ từng ngày (<code className="font-mono text-xs">BR06</code> chống hạ thấp dưới số đã giữ).
-            </p>
+            <h1 className="page-title">Khách sạn của bạn</h1>
+            <p className="page-description">Chọn khách sạn để cập nhật giá, phòng trống và chính sách hủy.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -385,7 +381,7 @@ export function PartnerHotelsPage() {
             >
               <Building2 className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>
-                KYC: {user?.partnerProfile?.kycStatus ?? 'CHƯA KHAI BÁO'}
+                Hồ sơ đối tác
               </span>
             </button>
             <button
@@ -394,7 +390,7 @@ export function PartnerHotelsPage() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white hover:bg-primary-hover"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Đăng ký khách sạn mới</span>
+              <span>Thêm khách sạn</span>
             </button>
           </div>
         </div>
@@ -431,7 +427,7 @@ export function PartnerHotelsPage() {
                 disabled={busy}
                 className="shrink-0 cursor-pointer rounded-xl bg-cta px-3.5 py-2 text-xs font-bold text-white"
               >
-                Lưu KYC
+                Lưu hồ sơ
               </button>
             </div>
           </form>
@@ -553,6 +549,7 @@ export function PartnerHotelsPage() {
                 <button
                   key={h.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setSelectedHotelId(h.id)}
                   className={`w-full cursor-pointer rounded-2xl border p-4 text-left transition-colors ${
                     active
@@ -587,15 +584,16 @@ export function PartnerHotelsPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {(
                       [
-                        { id: 'inventory', label: 'Quỹ phòng & Giá ngày', Icon: CalendarCog },
+                        { id: 'inventory', label: 'Giá và phòng trống', Icon: CalendarCog },
                         { id: 'room_types', label: 'Hạng phòng', Icon: BedDouble },
-                        { id: 'rooms', label: 'Phòng vật lý', Icon: Hotel },
+                        { id: 'rooms', label: 'Số phòng', Icon: Hotel },
                         { id: 'policies', label: 'Chính sách hủy', Icon: ShieldCheck },
                       ] as const
                     ).map(({ id, label, Icon }) => (
                       <button
                         key={id}
                         type="button"
+                        aria-pressed={subTab === id}
                         onClick={() => setSubTab(id)}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold ${
                           subTab === id
@@ -614,7 +612,7 @@ export function PartnerHotelsPage() {
                 {(subTab === 'inventory' || subTab === 'rooms') && (
                   <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3 border border-slate-200">
                     <label htmlFor="partner-rt-select" className="text-xs font-bold text-slate-700">
-                      Hạng phòng đang chọn:
+                      Hạng phòng
                     </label>
                     <select
                       id="partner-rt-select"
@@ -665,7 +663,7 @@ export function PartnerHotelsPage() {
                       </div>
                       <div>
                         <label htmlFor="inv-allot" className="mb-1 block text-[11px] font-bold text-slate-600">
-                          Tổng quỹ (BR06)
+                          Tổng số phòng
                         </label>
                         <input
                           id="inv-allot"

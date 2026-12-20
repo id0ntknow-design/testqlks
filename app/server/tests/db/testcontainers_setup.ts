@@ -1,4 +1,5 @@
-import fs from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
@@ -25,35 +26,24 @@ const APP_RW_PASSWORD = 'app_rw_secret_2026';
 const REPORTING_RO_USER = 'reporting_ro';
 const REPORTING_RO_PASSWORD = 'reporting_ro_secret_2026';
 
-function getDatabaseInitDir(): string {
-  const currentDir = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(currentDir, '../../../../database/init');
-}
+const run = promisify(execFile);
+const serverDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-async function applyInitScripts(migratorPool: PgPool): Promise<void> {
-  const initDir = getDatabaseInitDir();
-  const entries = await fs.readdir(initDir);
-  const sqlFiles = entries.filter((name) => name.endsWith('.sql')).sort((a, b) => a.localeCompare(b));
-
-  if (sqlFiles.length === 0) {
-    throw new Error(`No SQL init scripts found in ${initDir}`);
-  }
-
-  const client = await migratorPool.connect();
-  try {
-    for (const fileName of sqlFiles) {
-      const fullPath = path.join(initDir, fileName);
-      const sql = await fs.readFile(fullPath, 'utf8');
-      try {
-        await client.query(sql);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        throw new Error(`Failed executing ${fileName}: ${message}`, { cause: err });
-      }
-    }
-  } finally {
-    client.release();
-  }
+async function deploySchema(container: StartedPostgreSqlContainer): Promise<void> {
+  await run(process.execPath, ['prisma/deploy.mjs'], {
+    cwd: serverDir,
+    env: {
+      ...process.env,
+      PGHOST: container.getHost(),
+      PGPORT: String(container.getPort()),
+      PGDATABASE: DB_NAME,
+      PGUSER: MIGRATOR_USER,
+      PGPASSWORD: MIGRATOR_PASSWORD,
+      APP_RW_PASSWORD,
+      REPORTING_RO_PASSWORD,
+      SEED_DEMO: 'true',
+    },
+  });
 }
 
 function createRolePool(host: string, port: number, user: string, password: string): PgPool {
@@ -86,7 +76,7 @@ export async function startPostgresTestEnvironment(): Promise<DbTestEnvironment>
   let reportingRoPool: PgPool | undefined;
 
   try {
-    await applyInitScripts(migratorPool);
+    await deploySchema(container);
 
     appRwPool = createRolePool(host, port, APP_RW_USER, APP_RW_PASSWORD);
     reportingRoPool = createRolePool(host, port, REPORTING_RO_USER, REPORTING_RO_PASSWORD);

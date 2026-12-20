@@ -140,6 +140,7 @@ export function HotelDetailPage() {
   useEffect(() => {
     if (!id || selectedItems.length === 0 || checkOut <= checkIn) {
       setQuote(null);
+      setQuoteLoading(false);
       return;
     }
     let cancelled = false;
@@ -178,7 +179,7 @@ export function HotelDetailPage() {
   }
 
   async function handleHoldBooking() {
-    if (!id || selectedItems.length === 0) return;
+    if (!id || selectedItems.length === 0 || !checkIn || checkOut <= checkIn) return;
     if (!user) {
       const qs = new URLSearchParams({
         checkIn,
@@ -209,7 +210,7 @@ export function HotelDetailPage() {
         setError(err);
         await loadAvailability(true);
         setAutoRefreshedMsg(
-          'Quỹ phòng thực tế vừa được tải lại trực tiếp từ PostgreSQL (bypassCache=true).',
+          'Số phòng trống đã được cập nhật.',
         );
       } else {
         setError(err instanceof Error ? err : 'Giữ chỗ thất bại');
@@ -265,7 +266,7 @@ export function HotelDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="guest-page space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/search"
@@ -276,10 +277,10 @@ export function HotelDetailPage() {
         </Link>
 
         {searchCacheMeta && (
-          <CacheTelemetryBadge
-            hit={searchCacheMeta.hit}
-            redisEnabled={searchCacheMeta.redisEnabled}
-          />
+          <details>
+            <summary className="cursor-pointer py-2 text-xs font-semibold text-slate-600">Thông tin demo</summary>
+            <CacheTelemetryBadge locationScope hit={searchCacheMeta.hit} redisEnabled={searchCacheMeta.redisEnabled} />
+          </details>
         )}
       </div>
 
@@ -294,22 +295,19 @@ export function HotelDetailPage() {
       )}
 
       {/* Hotel Overview */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="hotel-intro rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
-                {hotel.hotelCode}
-              </span>
               <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 border border-amber-200">
                 <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" aria-hidden="true" />
                 <span>{hotel.starRating} sao</span>
               </span>
               <span className="text-xs font-semibold text-slate-600">
-                {hotel.location.name} ({hotel.location.code})
+                {hotel.location.name}
               </span>
             </div>
-            <h1 className="text-2xl font-extrabold text-slate-900">{hotel.hotelName}</h1>
+            <h1 className="page-title">{hotel.hotelName}</h1>
             <p className="flex items-center gap-1.5 text-sm text-slate-600">
               <MapPin className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>{hotel.address}</span>
@@ -345,6 +343,7 @@ export function HotelDetailPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="space-y-4 lg:col-span-8">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="mb-4 text-xl font-bold">Chọn phòng</h2>
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 flex-1">
                 <div>
@@ -396,16 +395,19 @@ export function HotelDetailPage() {
                   className={`h-3.5 w-3.5 ${refreshingAvail ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span>Kiểm tra quỹ phòng mới nhất</span>
+                <span>Cập nhật phòng trống</span>
               </button>
             </div>
 
+            {checkIn && checkOut && checkOut <= checkIn && (
+              <p role="status" className="mb-4 text-sm text-amber-900">Chọn ngày trả phòng sau ngày nhận phòng.</p>
+            )}
             <div className="space-y-3">
               {hotel.roomTypes.map((rt) => {
                 const avail = availabilityByRoomType[rt.id];
                 const availableCount = avail?.minAvailableRooms ?? 0;
                 const currentQty = quantities[rt.id] ?? 0;
-                const allowMaxForConflictDemo = Math.max(availableCount + 2, rt.totalRooms);
+                const quantityLimit = Math.max(availableCount, currentQty);
                 return (
                   <div
                     key={rt.id}
@@ -414,7 +416,7 @@ export function HotelDetailPage() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <BedDouble className="h-4 w-4 text-primary" aria-hidden="true" />
-                        <span className="font-mono text-xs font-bold text-primary">{rt.code}</span>
+
                         <h3 className="text-base font-bold text-slate-900">{rt.name}</h3>
                       </div>
                       {rt.description && <p className="text-xs text-slate-600">{rt.description}</p>}
@@ -438,11 +440,11 @@ export function HotelDetailPage() {
                         >
                           {availableCount > 0
                             ? `Còn ${availableCount} phòng trống`
-                            : 'Hết quỹ phòng / Đã đóng'}
+                            : 'Hết phòng'}
                         </span>
                         {avail && (
                           <p className="mt-1 font-mono text-xs font-bold text-slate-700 tabular-nums">
-                            {formatVnd(avail.estimatedTotalAmount)} / 1 phòng
+                            {formatVnd(avail.estimatedTotalAmount)} / phòng, cả kỳ lưu trú
                           </p>
                         )}
                       </div>
@@ -451,9 +453,9 @@ export function HotelDetailPage() {
                         <button
                           type="button"
                           aria-label={`Giảm số lượng ${rt.name}`}
-                          onClick={() => adjustQty(rt.id, -1, allowMaxForConflictDemo)}
+                          onClick={() => adjustQty(rt.id, -1, quantityLimit)}
                           disabled={currentQty <= 0}
-                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs hover:bg-slate-100 disabled:opacity-40"
+                          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs hover:bg-slate-100 disabled:opacity-40"
                         >
                           <Minus className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -463,8 +465,9 @@ export function HotelDetailPage() {
                         <button
                           type="button"
                           aria-label={`Tăng số lượng ${rt.name}`}
-                          onClick={() => adjustQty(rt.id, 1, allowMaxForConflictDemo)}
-                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs hover:bg-slate-100"
+                          onClick={() => adjustQty(rt.id, 1, quantityLimit)}
+                          disabled={currentQty >= availableCount || refreshingAvail}
+                          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs hover:bg-slate-100 disabled:opacity-40"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -474,48 +477,21 @@ export function HotelDetailPage() {
                 );
               })}
             </div>
-            <p className="mt-3 text-xs text-slate-500">
-              Mẹo demo bảo vệ đồ án: có thể chọn số lượng vượt quỹ phòng hoặc 2 tab cùng giữ phòng cuối để trình diễn lỗi <code className="font-mono font-semibold text-red-700">HTTP 409 P0002</code> và cơ chế tự làm mới quỹ phòng.
-            </p>
           </div>
 
-          {/* Guest Reviews */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-extrabold text-slate-900">
-              Đánh giá từ khách đã hoàn tất lưu trú ({hotel.reviewCount})
-            </h2>
-            {hotel.reviews.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-600">Chưa có đánh giá nào cho khách sạn này.</p>
-            ) : (
-              <div className="mt-3 space-y-3">
-                {hotel.reviews.map((rev) => (
-                  <div key={rev.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-900">{rev.customerName}</span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-mono text-xs font-bold text-amber-800 border border-amber-200">
-                        <Star className="h-3 w-3 fill-amber-500 text-amber-500" aria-hidden="true" />
-                        <span>{rev.rating}/5</span>
-                      </span>
-                    </div>
-                    {rev.comment && <p className="mt-1.5 text-sm text-slate-700">{rev.comment}</p>}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </section>
 
         {/* Booking Summary, Hold & Mock Payment */}
         <aside className="space-y-4 lg:col-span-4">
-          <div className="sticky top-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-extrabold text-slate-900">Tóm tắt & Giữ chỗ nhiều phòng</h2>
+          <div className="lg:sticky lg:top-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-extrabold text-slate-900">Đơn đặt phòng</h2>
             <p className="mt-1 text-xs text-slate-600">
               {formatDateVi(checkIn)} → {formatDateVi(checkOut)} · {guestCount} khách
             </p>
 
             <div className="mt-4 space-y-2 border-t border-slate-100 pt-3">
               {selectedItems.length === 0 ? (
-                <p className="text-sm text-slate-500">Chưa chọn hạng phòng nào.</p>
+                <p className="text-sm text-slate-500">Chọn số lượng ở hạng phòng bạn muốn đặt.</p>
               ) : (
                 selectedItems.map((item) => {
                   const rt = hotel.roomTypes.find((r) => r.id === item.roomTypeId);
@@ -546,13 +522,13 @@ export function HotelDetailPage() {
 
             {user && user.role !== 'CUSTOMER' && (
               <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                Bạn đang đăng nhập vai trò <strong>{user.role}</strong>. Hãy chuyển sang <strong>CUSTOMER</strong> trên thanh Demo để thực hiện giữ chỗ.
+                Hãy dùng tài khoản khách hàng để giữ chỗ.
               </p>
             )}
 
             <button
               type="button"
-              disabled={selectedItems.length === 0 || holding || (Boolean(user) && user?.role !== 'CUSTOMER')}
+              disabled={selectedItems.length === 0 || !checkIn || checkOut <= checkIn || holding || (Boolean(user) && user?.role !== 'CUSTOMER')}
               onClick={() => void handleHoldBooking()}
               className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-cta px-4 py-3 text-sm font-bold text-white shadow-sm transition-colors duration-200 hover:bg-cta-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -562,7 +538,7 @@ export function HotelDetailPage() {
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               )}
               <span>
-                {user ? 'Giữ chỗ 15 phút (sp_create_booking_hold)' : 'Đăng nhập để giữ chỗ'}
+                {user ? 'Giữ chỗ 15 phút' : 'Đăng nhập để giữ chỗ'}
               </span>
             </button>
 
@@ -580,7 +556,7 @@ export function HotelDetailPage() {
                 )}
 
                 <p className="text-xs text-slate-700">
-                  Tổng tiền khóa snapshot:{' '}
+                  Tổng tiền giữ chỗ:{' '}
                   <strong className="font-mono text-slate-900 tabular-nums">
                     {formatVnd(heldBooking.totalAmount)}
                   </strong>
@@ -598,14 +574,15 @@ export function HotelDetailPage() {
                         onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
                       >
-                        <option value="MOCK_CARD">Thẻ nội địa / Quốc tế (MOCK_CARD)</option>
-                        <option value="MOCK_BANK_TRANSFER">Chuyển khoản QR (MOCK_BANK_TRANSFER)</option>
-                        <option value="MOCK_WALLET">Ví điện tử (MOCK_WALLET)</option>
+                        <option value="MOCK_CARD">Thẻ nội địa / Quốc tế</option>
+                        <option value="MOCK_BANK_TRANSFER">Chuyển khoản QR</option>
+                        <option value="MOCK_WALLET">Ví điện tử</option>
                       </select>
                     </div>
-                    <div>
+                    <details>
+                      <summary className="cursor-pointer py-2 text-xs text-slate-600">Tùy chọn kỹ thuật</summary>
                       <label htmlFor="hold-idem-key" className="mb-1 block text-xs font-bold text-slate-700">
-                        Idempotency-Key (chống trừ tiền 2 lần)
+                        Mã chống thanh toán trùng
                       </label>
                       <input
                         id="hold-idem-key"
@@ -614,7 +591,7 @@ export function HotelDetailPage() {
                         onChange={(e) => setIdempotencyKey(e.target.value)}
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px]"
                       />
-                    </div>
+                    </details>
                     <button
                       type="button"
                       disabled={paying}
@@ -626,7 +603,7 @@ export function HotelDetailPage() {
                       ) : (
                         <CreditCard className="h-4 w-4" aria-hidden="true" />
                       )}
-                      <span>Thanh toán ngay (sp_confirm_booking_payment)</span>
+                      <span>Thanh toán mô phỏng</span>
                     </button>
                   </div>
                 ) : (
@@ -647,6 +624,32 @@ export function HotelDetailPage() {
           </div>
         </aside>
       </div>
+      <section className="lg:max-w-[66%]">
+        {/* Guest Reviews */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="text-base font-extrabold text-slate-900">
+              Đánh giá từ khách đã hoàn tất lưu trú ({hotel.reviewCount})
+            </h2>
+            {hotel.reviews.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-600">Chưa có đánh giá nào cho khách sạn này.</p>
+            ) : (
+              <div className="mt-3 space-y-3">
+                {hotel.reviews.map((rev) => (
+                  <div key={rev.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-900">{rev.customerName}</span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 font-mono text-xs font-bold text-amber-800 border border-amber-200">
+                        <Star className="h-3 w-3 fill-amber-500 text-amber-500" aria-hidden="true" />
+                        <span>{rev.rating}/5</span>
+                      </span>
+                    </div>
+                    {rev.comment && <p className="mt-1.5 text-sm text-slate-700">{rev.comment}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+      </section>
     </div>
   );
 }

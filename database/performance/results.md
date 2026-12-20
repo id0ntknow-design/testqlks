@@ -4,7 +4,7 @@ Báo cáo tổng hợp số liệu thực đo trên PostgreSQL 18 (`postgres:18-
 
 ## 1. Quy Mô Dữ Liệu Thực Nghiệm (`database/seeds/seed_scale.sql`)
 
-Thực thi `seed_scale.sql` trên cơ sở dữ liệu sạch (`08_seed_demo.sql` + `seed_scale.sql`) bằng role `db_migrator`:
+Thực thi `seed_scale.sql` trên cơ sở dữ liệu sạch (`app/server/prisma/seed_demo.sql` + `seed_scale.sql`) bằng role `db_migrator`:
 
 | Bảng | Số dòng thực đo | Ngưỡng yêu cầu |
 | --- | ---: | --- |
@@ -19,8 +19,8 @@ Thực thi `seed_scale.sql` trên cơ sở dữ liệu sạch (`08_seed_demo.sql
 
 Phương pháp đo:
 - Chạy `EXPLAIN (ANALYZE, BUFFERS)` cho `Q01`, `Q15`, `Q16` trên tập dữ liệu 107.310 `room_inventory` và 100.007 `bookings`.
-- **Pass 1 (BEFORE)**: Tạm thời `DROP` 10 secondary index định nghĩa trong `database/init/02_indexes.sql` (giữ nguyên toàn bộ `PRIMARY KEY`, `UNIQUE` và `EXCLUDE USING GIST`), chạy `ANALYZE`.
-- **Pass 2 (AFTER)**: Tạo lại chính xác 10 secondary index từ `02_indexes.sql`, chạy `ANALYZE`.
+- **Pass 1 (BEFORE)**: Tạm thời `DROP` 10 secondary index định nghĩa trong phần chỉ mục của migration baseline (giữ nguyên toàn bộ `PRIMARY KEY`, `UNIQUE` và `EXCLUDE USING GIST`), chạy `ANALYZE`.
+- **Pass 2 (AFTER)**: Tạo lại chính xác 10 secondary index từ migration baseline, chạy `ANALYZE`.
 - Ghi chú `Q01`: bổ sung điều kiện `AND ri.is_closed = FALSE` (tương đương ngữ nghĩa với `NOT EXISTS (... ri2.is_closed = TRUE ...)` đã có trong `Q01`) để bộ tối ưu khớp điều kiện partial index `idx_inventory_avail_cover` (`WHERE is_closed = FALSE`); kết quả trả về giữ nguyên 97 dòng.
 - Log đầy đủ: [explain_raw.log](explain_raw.log).
 
@@ -35,15 +35,17 @@ Phương pháp đo:
 
 ## 3. Benchmark Redis Cache-Aside (`app/server/tests/perf/redis_benchmark.ts`)
 
-Chạy trên Express `createApp()` (ephemeral port `127.0.0.1`), kết nối trực tiếp PostgreSQL (`app_rw`, port `5433`) và Redis (`localhost:6379`) với dữ liệu `seed_scale.sql`:
-- Endpoint đo: `GET /api/v1/hotels/search?locationCode=VN-HN&checkIn=2026-12-06&checkOut=2026-12-08&guests=2&roomsNeeded=1` (33 khách sạn khớp điều kiện).
-- Số lượt đo mỗi chế độ: **200 requests** tuần tự (khi `REDIS_ENABLED=true` có 1 lượt prime lạnh trước khi đo 200 lượt warm cache; công thức percentile nearest-rank `sorted[ceil(p * N) - 1]`).
+Chạy lại trên Express `createApp()`, PostgreSQL 18 và Redis 7 trong container tạm, với dữ liệu `seed_scale.sql`. Cache hit chỉ xác nhận Redis trả danh sách địa điểm. API truy vấn quỹ phòng, giá và trạng thái khách sạn trên PostgreSQL ở cả hai chế độ.
 
-| Chế độ | Requests | Cache Hits / Misses | Min (ms) | Avg (ms) | p50 (ms) | p95 (ms) | Max (ms) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `REDIS_ENABLED=false` (PostgreSQL) | 200 | 0 / 200 | 5.807 | 10.075 | 9.466 | 15.383 | 65.956 |
-| `REDIS_ENABLED=true` (Warm Cache) | 200 | 200 / 0 | 0.691 | 1.567 | 1.202 | 3.055 | 6.664 |
-| **Speedup (OFF / ON)** | — | — | **8.40x** | **6.43x** | **7.88x** | **5.04x** | **9.90x** |
+- Bộ lọc gồm Hà Nội, 2 khách và 1 phòng cho kỳ 7–9/12/2026.
+- Mỗi chế độ chạy 200 yêu cầu tuần tự và trả 33 khách sạn. Chế độ Redis có một yêu cầu làm nóng riêng. Percentile tính theo nearest rank.
+
+| Chế độ | Lượt hit / miss phạm vi địa điểm | Min (ms) | Avg (ms) | p50 (ms) | p95 (ms) | Max (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Redis tắt | 0 / 200 | 5.337 | 9.986 | 9.208 | 14.802 | 72.554 |
+| Redis bật | 200 / 0 | 4.823 | 8.613 | 8.178 | 13.371 | 17.401 |
+
+Tỷ số thời gian Redis tắt so với bật là **1,13× ở p50** và **1,11× ở p95** trong lượt đo này.
 
 ## 4. Kiểm Chứng Invalidation Phòng Cuối (DT07: Hold → Pay → Cancel)
 

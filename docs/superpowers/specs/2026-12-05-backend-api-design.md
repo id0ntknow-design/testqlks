@@ -3,7 +3,7 @@
 - **Ngày thiết kế:** 2026-12-05
 - **Đề cương đối chiếu:** [De_cuong_do_an_CSDL_Dat_phong_khach_san_3_tac_nhan_16_bang.md](../../../De_cuong_do_an_CSDL_Dat_phong_khach_san_3_tac_nhan_16_bang.md)
 - **Thiết kế CSDL đối chiếu:** [2026-12-03-postgresql-16-tables-design.md](./2026-12-03-postgresql-16-tables-design.md)
-- **Nguồn SQL thật:** [01_schema_tables.sql](../../../database/init/01_schema_tables.sql) – [08_seed_demo.sql](../../../database/init/08_seed_demo.sql), [q01_to_q20.sql](../../../database/queries/q01_to_q20.sql)
+- **Nguồn SQL:** [Prisma Migrate](../../../app/server/prisma/migrations), [seed demo](../../../app/server/prisma/seed_demo.sql) và [Q01–Q20](../../../database/queries/q01_to_q20.sql).
 
 ---
 
@@ -27,7 +27,7 @@ Express REST API (/api/v1 + OpenAPI/Swagger tại /api-docs)
 ```
 
 ### 1.2 Quy ước đồng bộ Prisma & Tuần tự dữ liệu
-- **Đồng bộ schema bằng `prisma db pull`:** Tuyệt đối **không** chạy `prisma migrate` đè lên các đối tượng SQL thuần (`btree_gist`, `EXCLUDE USING GiST`, partial/covering indexes, functions, procedures, triggers, views, roles). Mọi thay đổi DDL bắt nguồn từ `database/init/*.sql` (hoặc migration SQL được kiểm soát), sau đó chạy `npx prisma db pull && npx prisma generate`.
+- **Đồng bộ lược đồ:** Prisma Migrate quản lý SQL có phiên bản, bao gồm các đối tượng PostgreSQL bổ sung. Xem [hướng dẫn khởi tạo và nâng cấp](../../../README.md).
 - **Cột `booking_items.stay_period`:** Prisma introspect kiểu `DATERANGE` thành `Unsupported("daterange")`. Các thao tác ghi `booking_items` đi qua `sp_create_booking_hold` / `sp_check_in_booking` / `sp_cancel_booking`; các truy vấn đọc `booking_items` bằng Prisma ORM dùng `select` loại trừ `stay_period` (hoặc dùng `check_in_date` / `check_out_date` trên `bookings`).
 - **Chuẩn tuần tự kiểu dữ liệu JSON:**
   - Khóa `BIGINT` (`id`, `hotelId`, `roomTypeId`, `bookingId`, ...) serialize thành **`string`** ở JSON response và validate đầu vào bằng `z.coerce.bigint().positive()`.
@@ -283,17 +283,16 @@ Express REST API (/api/v1 + OpenAPI/Swagger tại /api-docs)
 | Key Pattern | Nội dung lưu | TTL | Mục đích |
 | :--- | :--- | :--- | :--- |
 | `ota:v1:locations:tree` | Cây JSON 4 tầng `locations` | `3600s` (1h) | Phục vụ bộ lọc khu vực trang chủ. |
-| `ota:v1:locations:desc:{code}` | Mảng `location_id` con cháu từ `WITH RECURSIVE` | `3600s` (1h) | Giảm lặp CTE đệ quy khi search theo tỉnh/thành. |
+| `ota:v2:search-locations:v{ver}:{code}` | Mảng `location_id` con cháu từ `WITH RECURSIVE` | `3600s` (1h) | Giảm lặp CTE đệ quy khi search theo tỉnh/thành. |
 | `ota:v1:amenities:list` | Danh mục `amenities` | `3600s` (1h) | Phục vụ checkbox lọc tiện ích. |
 | `ota:v1:search:ver` | Số nguyên phiên bản tìm kiếm (tăng bằng `INCR`) | Không TTL | Vô hiệu hóa toàn bộ key search trong $O(1)$ không cần `KEYS *`. |
-| `ota:v1:search:v{ver}:{sha256(normQuery)}` | Kết quả JSON từ `GET /hotels/search` | `60s` | Cache ngắn hạn kết quả tìm kiếm; gắn `REDIS_ENABLED` & `bypassCache` cho đo DT07. |
 | `ota:v1:hotel:public:{hotelId}` | Chi tiết khách sạn từ `v_public_hotel_listings` + `room_types` | `300s` (5m) | Tăng tốc trang chi tiết khách sạn. |
 
 ### 4.2 Ma trận vô hiệu hóa Cache (Cache Invalidation Matrix)
 
 | Sự kiện ghi thành công trên PostgreSQL | Hành động vô hiệu hóa Redis | Đảm bảo quy tắc |
 | :--- | :--- | :--- |
-| `POST/PATCH /admin/locations` | `DEL ota:v1:locations:tree` + `INCR ota:v1:search:ver` + xóa `ota:v1:locations:desc:*` (dùng `SCAN`) | Cây địa điểm luôn mới. |
+| `POST/PATCH /admin/locations` | `DEL ota:v1:locations:tree` + `INCR ota:v1:search:ver` | Cây địa điểm luôn mới. |
 | `POST/PATCH /admin/amenities` | `DEL ota:v1:amenities:list` + `INCR ota:v1:search:ver` | Danh mục tiện ích khớp ngay. |
 | `PATCH /admin/hotels/:id/approval`, `POST/PATCH /partner/hotels/:id` | `DEL ota:v1:hotel:public:{id}` + `INCR ota:v1:search:ver` | Khách sạn vừa duyệt/khóa phản ánh tức thì (BR03). |
 | `POST/PATCH /partner/.../room-types`, `PUT .../inventory` | `DEL ota:v1:hotel:public:{hotelId}` + `INCR ota:v1:search:ver` | Đóng bán/đổi giá/đổi quỹ cập nhật ngay (BR14). |
@@ -301,5 +300,7 @@ Express REST API (/api/v1 + OpenAPI/Swagger tại /api-docs)
 | `POST /bookings/:id/review` | `DEL ota:v1:hotel:public:{hotelId}` + `INCR ota:v1:search:ver` | Cập nhật `avgRating` & `reviewCount` trên chi tiết & tìm kiếm. |
 
 ### 4.3 Nguyên tắc an toàn & Chế độ đo DT07
+
+API tìm phòng đọc trạng thái duyệt, tồn phòng từng đêm, giá và tiện nghi từ PostgreSQL trong mỗi lần tìm. `cache.hit` trên endpoint tìm phòng cho biết phạm vi địa điểm được lấy từ Redis.
 - **Graceful Degradation:** Khi `REDIS_ENABLED=false` hoặc Redis mất kết nối, lớp cache tự bỏ qua (read-through trực tiếp PostgreSQL) và không làm sập API.
 - **Chân lý ACID tại PostgreSQL:** Redis **không** giữ tồn phòng; mọi quyết định trừ quỹ trong `sp_create_booking_hold` và `sp_confirm_booking_payment` luôn khóa và kiểm tra trực tiếp trên `room_inventory` của PostgreSQL.

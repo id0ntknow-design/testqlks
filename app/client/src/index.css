@@ -1,11 +1,12 @@
 @import "tailwindcss";
+@import "./shell.css";
 
 @theme {
-  --color-primary: #1e3a8a;
-  --color-primary-hover: #1e40af;
+  --color-primary: #1e3a68;
+  --color-primary-hover: #152b50;
   --color-secondary: #3b82f6;
-  --color-cta: #ca8a04;
-  --color-cta-hover: #a16207;
+  --color-cta: #9b590f;
+  --color-cta-hover: #854a0b;
   --color-canvas: #f8fafc;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Fira Code", ui-monospace, SFMono-Regular, monospace;

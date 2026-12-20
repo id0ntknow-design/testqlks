@@ -21,6 +21,8 @@ function flattenNodes(nodes: LocationTreeNode[], depth = 0): Array<{ node: Locat
   return out;
 }
 
+const CATEGORY_LABELS: Record<string, string> = {'COUNTRY': 'Quốc gia', 'PROVINCE': 'Tỉnh / thành phố', 'DISTRICT': 'Quận / huyện', 'AREA': 'Khu vực', 'GENERAL': 'Chung', 'ROOM': 'Trong phòng', 'DINING': 'Ăn uống', 'WELLNESS': 'Thư giãn', 'BUSINESS': 'Công tác', 'ACCESSIBILITY': 'Hỗ trợ tiếp cận'};
+
 export function AdminCatalogPage() {
   const [tree, setTree] = useState<LocationTreeNode[]>([]);
   const [locCache, setLocCache] = useState<{ hit: boolean; redisEnabled: boolean } | null>(null);
@@ -79,7 +81,7 @@ export function AdminCatalogPage() {
       });
       setLocCode('');
       setLocName('');
-      setNotice(`Đã thêm địa điểm ${created.code} (${created.name}) và xóa cache Redis.`);
+      setNotice(`Đã thêm địa điểm ${created.code} (${created.name}).`);
       await loadCatalog();
     } catch (err) {
       setError(err instanceof Error ? err : 'Thêm địa điểm thất bại');
@@ -111,14 +113,10 @@ export function AdminCatalogPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">
-          Quản lý Danh mục Hệ thống (Locations & Amenities)
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Cây địa điểm 4 tầng phục vụ truy vấn đệ quy <code className="font-mono text-xs">Q04</code> và bộ lọc tiện ích <code className="font-mono text-xs">Q11</code>.
-        </p>
+        <h1 className="page-title">Địa điểm và tiện nghi</h1>
+            <p className="page-description">Cập nhật danh mục mà khách dùng để tìm phòng.</p>
       </div>
 
       {notice && (
@@ -147,80 +145,80 @@ export function AdminCatalogPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <FolderTree className="h-5 w-5 text-primary" aria-hidden="true" />
-                <h2 className="text-lg font-extrabold text-slate-900">Cây Địa điểm</h2>
+                <h2 className="text-lg font-extrabold text-slate-900">Địa điểm</h2>
               </div>
-              {locCache && (
-                <CacheTelemetryBadge hit={locCache.hit} redisEnabled={locCache.redisEnabled} />
-              )}
             </div>
 
-            <form onSubmit={(e) => void handleCreateLocation(e)} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
-              <select
-                aria-label="Địa điểm cha"
-                value={locParentId}
-                onChange={(e) => setLocParentId(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-              >
-                <option value="">-- Gốc (COUNTRY) --</option>
-                {flatLocations.map(({ node, depth }) => (
-                  <option key={node.id} value={node.id}>
-                    {'— '.repeat(depth)}
-                    {node.name} ({node.code})
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Cấp địa điểm"
-                value={locLevel}
-                onChange={(e) => setLocLevel(e.target.value as LocationLevel)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-              >
-                <option value="COUNTRY">COUNTRY</option>
-                <option value="PROVINCE">PROVINCE</option>
-                <option value="DISTRICT">DISTRICT</option>
-                <option value="AREA">AREA</option>
-              </select>
-              <input
-                type="text"
-                required
-                value={locCode}
-                onChange={(e) => setLocCode(e.target.value)}
-                placeholder="Mã (VD: VN-HN-CG)"
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs"
-              />
-              <div className="flex gap-2">
+            <details className="catalog-add">
+              <summary>Thêm địa điểm</summary>
+              <form onSubmit={(e) => void handleCreateLocation(e)} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
+                <select
+                  aria-label="Địa điểm cha"
+                  value={locParentId}
+                  onChange={(e) => setLocParentId(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                >
+                  <option value="">Không có địa điểm cấp trên</option>
+                  {flatLocations.map(({ node, depth }) => (
+                    <option key={node.id} value={node.id}>
+                      {'— '.repeat(depth)}
+                      {node.name} ({node.code})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Cấp địa điểm"
+                  value={locLevel}
+                  onChange={(e) => setLocLevel(e.target.value as LocationLevel)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                >
+                  <option value="COUNTRY">Quốc gia</option>
+                  <option value="PROVINCE">Tỉnh / thành phố</option>
+                  <option value="DISTRICT">Quận / huyện</option>
+                  <option value="AREA">Khu vực</option>
+                </select>
                 <input
                   type="text"
                   required
-                  value={locName}
-                  onChange={(e) => setLocName(e.target.value)}
-                  placeholder="Tên địa điểm"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                  value={locCode}
+                  onChange={(e) => setLocCode(e.target.value)}
+                  placeholder="Mã (VD: VN-HN-CG)"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs"
                 />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Thêm</span>
-                </button>
-              </div>
-            </form>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={locName}
+                    onChange={(e) => setLocName(e.target.value)}
+                    placeholder="Tên địa điểm"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Thêm</span>
+                  </button>
+                </div>
+              </form>
+            </details>
 
             <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
               {flatLocations.map(({ node, depth }) => (
                 <div
                   key={node.id}
-                  style={{ marginLeft: `${depth * 18}px` }}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs"
+                  style={{ marginLeft: `${depth * 8}px` }}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs"
                 >
                   <div>
-                    <span className="font-mono font-bold text-primary">{node.code}</span>
-                    <span className="ml-2 font-semibold text-slate-900">{node.name}</span>
+                    <span className="block font-semibold text-slate-900">{node.name}</span>
+                    <span className="text-slate-600">{node.code}</span>
                   </div>
                   <span className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600 border border-slate-200">
-                    {node.level}
+                    {CATEGORY_LABELS[node.level]}
                   </span>
                 </div>
               ))}
@@ -232,73 +230,82 @@ export function AdminCatalogPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-                <h2 className="text-lg font-extrabold text-slate-900">Tiện ích Toàn sàn</h2>
+                <h2 className="text-lg font-extrabold text-slate-900">Tiện nghi</h2>
               </div>
-              {amCache && (
-                <CacheTelemetryBadge hit={amCache.hit} redisEnabled={amCache.redisEnabled} />
-              )}
             </div>
 
-            <form onSubmit={(e) => void handleCreateAmenity(e)} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-3">
-              <input
-                type="text"
-                required
-                value={amCode}
-                onChange={(e) => setAmCode(e.target.value)}
-                placeholder="Mã (SPA_SAUNA)"
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs"
-              />
-              <input
-                type="text"
-                required
-                value={amName}
-                onChange={(e) => setAmName(e.target.value)}
-                placeholder="Tên tiện ích"
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-              />
-              <div className="flex gap-2">
-                <select
-                  aria-label="Nhóm tiện ích"
-                  value={amCategory}
-                  onChange={(e) => setAmCategory(e.target.value as AmenityCategory)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"
-                >
-                  <option value="GENERAL">GENERAL</option>
-                  <option value="ROOM">ROOM</option>
-                  <option value="DINING">DINING</option>
-                  <option value="WELLNESS">WELLNESS</option>
-                  <option value="BUSINESS">BUSINESS</option>
-                  <option value="ACCESSIBILITY">ACCESSIBILITY</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Thêm</span>
-                </button>
-              </div>
-            </form>
+            <details className="catalog-add">
+              <summary>Thêm tiện nghi</summary>
+              <form onSubmit={(e) => void handleCreateAmenity(e)} className="grid grid-cols-1 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={amCode}
+                  onChange={(e) => setAmCode(e.target.value)}
+                  placeholder="Mã (SPA_SAUNA)"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs"
+                />
+                <input
+                  type="text"
+                  required
+                  value={amName}
+                  onChange={(e) => setAmName(e.target.value)}
+                  placeholder="Tên tiện ích"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                />
+                <div className="flex gap-2">
+                  <select
+                    aria-label="Nhóm tiện ích"
+                    value={amCategory}
+                    onChange={(e) => setAmCategory(e.target.value as AmenityCategory)}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"
+                  >
+                    <option value="GENERAL">Chung</option>
+                    <option value="ROOM">Trong phòng</option>
+                    <option value="DINING">Ăn uống</option>
+                    <option value="WELLNESS">Thư giãn</option>
+                    <option value="BUSINESS">Công tác</option>
+                    <option value="ACCESSIBILITY">Hỗ trợ tiếp cận</option>
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Thêm</span>
+                  </button>
+                </div>
+              </form>
+            </details>
 
             <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
               {amenities.map((a) => (
                 <div
                   key={a.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-xs"
                 >
                   <div>
-                    <span className="font-mono font-bold text-primary">{a.code}</span>
-                    <span className="ml-2 font-semibold text-slate-900">{a.name}</span>
+                    <span className="block font-semibold text-slate-900">{a.name}</span>
+                    <span className="text-slate-600">{a.code}</span>
                   </div>
                   <span className="rounded bg-white px-2 py-0.5 font-mono text-[11px] text-slate-600 border border-slate-200">
-                    {a.category}
+                    {CATEGORY_LABELS[a.category]}
                   </span>
                 </div>
               ))}
             </div>
           </section>
         </div>
+      )}
+      {(locCache || amCache) && (
+        <details className="stay-demo">
+          <summary>Thông tin demo</summary>
+          <div>
+            {locCache && <span>Địa điểm <CacheTelemetryBadge {...locCache} /></span>}
+            {amCache && <span>Tiện nghi <CacheTelemetryBadge {...amCache} /></span>}
+          </div>
+        </details>
       )}
     </div>
   );

@@ -103,7 +103,7 @@ async function runSearchBenchmark(
     }
     await redisClient.flushDb();
 
-    // 1 cold prime request to populate location descendants + search result in Redis
+    // 1 cold prime request to populate location descendants in Redis
     const prime = await httpJson<SearchApiResponse>(baseUrl, searchPath);
     assert.equal(prime.status, 200);
     assert.equal(prime.body.cache.redisEnabled, true);

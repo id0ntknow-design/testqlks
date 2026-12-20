@@ -291,7 +291,7 @@ describe('PostgreSQL 18 Real Acceptance Suite (T01-T18)', () => {
 
     // Baseline schema check matching verify_all.sql: 16 tables, 3 views, Q18 drift = 0
     const tableCountRes = await env.migratorPool.query<{ cnt: number }>(
-      `SELECT COUNT(*)::int AS cnt FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
+      `SELECT COUNT(*)::int AS cnt FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'`,
     );
     expect(tableCountRes.rows[0]?.cnt).toBe(16);
 
@@ -767,6 +767,71 @@ describe('PostgreSQL 18 Real Acceptance Suite (T01-T18)', () => {
         [seeds.rtHn01StdId],
       );
       expect(bookedRes.rows[0]?.booked_count).toBe(2);
+    });
+  });
+
+  it('BR08/BR09: enforces 15 minutes and returns one payment for concurrent retries', async () => {
+    const booking = await withRollbackTx(env.appRwPool, async (client) => {
+      const input = {
+        customerId: seeds.custAnId,
+        hotelId: seeds.htlHn01Id,
+        items: [{ room_type_id: seeds.rtHn01StdId, quantity: 1 }],
+        checkInOffsetDays: 26,
+        checkOutOffsetDays: 28,
+        guestCount: 2,
+      };
+      await expectPgError(client, () => callCreateBookingHold(client, { ...input, holdMinutes: 120 }), 'P0001');
+      return input;
+    });
+    const writer = await env.appRwPool.connect();
+    const retry = await env.appRwPool.connect();
+    try {
+      const { bookingId } = await callCreateBookingHold(writer, booking);
+      const key = 'idem-concurrent-regression';
+      const [first, second] = await Promise.all([
+        callConfirmPayment(writer, bookingId, 'MOCK_CARD', key),
+        callConfirmPayment(retry, bookingId, 'MOCK_CARD', key),
+      ]);
+      expect(second).toBe(first);
+      const error = await expectPoolPgError(
+        env.appRwPool,
+        () => callConfirmPayment(writer, bookingId, 'MOCK_WALLET', key),
+        'P0001',
+      );
+      expect(error.message).toBe('IDEMPOTENCY_KEY_CONFLICT');
+    } finally {
+      writer.release();
+      retry.release();
+    }
+  });
+
+  it('BR07/BR10: protects snapshots and rejects cancellation after check-in time', async () => {
+    await withRollbackTx(env.appRwPool, async (client) => {
+      const { bookingId } = await callCreateBookingHold(client, {
+        customerId: seeds.custAnId,
+        hotelId: seeds.htlHn01Id,
+        items: [{ room_type_id: seeds.rtHn01StdId, quantity: 1 }],
+        checkInOffsetDays: 20,
+        checkOutOffsetDays: 22,
+        guestCount: 2,
+      });
+      await expectPgError(client, () => client.query(
+        'UPDATE booking_night_rates SET nightly_price_snapshot = 1 WHERE booking_id = $1', [bookingId],
+      ), '42501');
+      await expectPgError(client, () => client.query(
+        'UPDATE bookings SET check_in_date = check_in_date + 1, penalty_percent_snapshot = 99 WHERE id = $1', [bookingId],
+      ), 'P0003');
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO bookings (booking_code, customer_id, hotel_id, policy_id, check_in_date, check_out_date,
+           guest_count, status, free_cancel_hours_snapshot, penalty_percent_snapshot, total_amount)
+         SELECT 'BK-PAST-CUTOFF', customer_id, hotel_id, policy_id, CURRENT_DATE - 3, CURRENT_DATE - 1,
+           guest_count, 'CONFIRMED', free_cancel_hours_snapshot, penalty_percent_snapshot, total_amount
+         FROM bookings WHERE id = $1 RETURNING id`, [bookingId],
+      );
+      const error = await expectPgError(
+        client, () => callCancelBooking(client, rows[0]!.id, seeds.custAnId, 'Past cutoff', 'idem-past-cutoff'), 'P0001',
+      );
+      expect(error.message).toBe('BOOKING_CANNOT_BE_CANCELLED');
     });
   });
 

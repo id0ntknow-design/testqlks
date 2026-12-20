@@ -51,7 +51,7 @@ export function AdminHotelsPage() {
         isActive: approvalStatus === 'APPROVED',
       });
       setNotice(
-        `Đã chuyển trạng thái khách sạn ${updated.code} → ${updated.approvalStatus} (đồng thời xóa cache Redis).`,
+        `Đã cập nhật trạng thái của ${updated.name}.`,
       );
       await loadHotels();
     } catch (err) {
@@ -68,7 +68,7 @@ export function AdminHotelsPage() {
     try {
       const res = await api.releaseExpiredHolds();
       setNotice(
-        `Đã chạy sp_release_expired_holds: giải phóng ${res.releasedCount} đơn giữ chỗ hết hạn.`,
+        `Đã giải phóng ${res.releasedCount} đơn giữ chỗ hết hạn.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err : 'Chạy tác vụ giải phóng giữ chỗ thất bại');
@@ -78,29 +78,15 @@ export function AdminHotelsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page space-y-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
-              Thẩm định Khách sạn & Tác vụ Hệ thống (Admin)
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Phê duyệt / từ chối hồ sơ khách sạn mới (tự ghi nhận <code className="font-mono text-xs">audit_logs</code> & làm mới cache) và chạy thủ tục thu hồi giữ chỗ quá hạn.
-            </p>
+            <h1 className="page-title">Duyệt khách sạn</h1>
+            <p className="page-description">Xem hồ sơ và quyết định khách sạn nào được mở bán.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={releasingHolds}
-              onClick={() => void handleReleaseExpiredHolds()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
-            >
-              <Clock className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {releasingHolds ? 'Đang quét...' : 'Giải phóng giữ chỗ hết hạn (SP)'}
-              </span>
-            </button>
+
             <button
               type="button"
               onClick={() => void loadHotels()}
@@ -118,6 +104,7 @@ export function AdminHotelsPage() {
             <button
               key={opt.value || 'ALL'}
               type="button"
+              aria-pressed={statusFilter === opt.value}
               onClick={() => setStatusFilter(opt.value)}
               className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-bold ${
                 statusFilter === opt.value
@@ -150,6 +137,10 @@ export function AdminHotelsPage() {
           <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
           <span>Đang tải danh sách khách sạn...</span>
         </div>
+      ) : hotels.length === 0 ? (
+        <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+          Không có hồ sơ khách sạn ở trạng thái này.
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {hotels.map((hotel) => {
@@ -168,7 +159,7 @@ export function AdminHotelsPage() {
                   </div>
                   <h2 className="text-lg font-extrabold text-slate-900">{hotel.name}</h2>
                   <p className="text-xs text-slate-600">
-                    {hotel.address} · {hotel.location.name} ({hotel.location.code}) · {hotel.starRating} sao
+                    {hotel.address} · {hotel.location.name} · {hotel.starRating} sao
                   </p>
                   {hotel.partner && (
                     <p className="text-xs text-slate-700">
@@ -184,10 +175,10 @@ export function AdminHotelsPage() {
                     type="button"
                     disabled={isBusy || hotel.approvalStatus === 'APPROVED'}
                     onClick={() => void handleApproval(hotel.id, 'APPROVED')}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-45"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-45"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Phê duyệt (APPROVED)</span>
+                    <span>Phê duyệt</span>
                   </button>
                   <button
                     type="button"
@@ -213,6 +204,20 @@ export function AdminHotelsPage() {
           })}
         </div>
       )}
+      <details className="catalog-add">
+        <summary>Tác vụ hệ thống</summary>
+            <button
+              type="button"
+              disabled={releasingHolds}
+              onClick={() => void handleReleaseExpiredHolds()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100"
+            >
+              <Clock className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {releasingHolds ? 'Đang xử lý…' : 'Giải phóng giữ chỗ hết hạn'}
+              </span>
+            </button>
+      </details>
     </div>
   );
 }

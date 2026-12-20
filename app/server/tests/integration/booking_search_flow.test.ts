@@ -265,6 +265,23 @@ describe('Task 4 Integration: Search (Q01+Q04+Q11+Redis), 5 SP Bookings, Reviews
       expect(res2.body.cache.hit).toBe(true);
     }
 
+    // A direct inventory change leaves the location cache intact.
+    await prisma.room_inventory.updateMany({
+      where: { room_type_id: BigInt(roomTypeId), stay_date: new Date(checkIn1) },
+      data: { is_closed: true },
+    });
+    try {
+      const closed = await request(app).get(`/api/v1/hotels/search?${queryStr}`);
+      expect(closed.status).toBe(200);
+      expect(closed.body.cache.hit).toBe(env.REDIS_ENABLED);
+      expect(closed.body.items.some((hotel: { hotelId: string }) => hotel.hotelId === hotelId)).toBe(false);
+    } finally {
+      await prisma.room_inventory.updateMany({
+        where: { room_type_id: BigInt(roomTypeId), stay_date: new Date(checkIn1) },
+        data: { is_closed: false },
+      });
+    }
+
     // bypassCache=true bypasses Redis cache
     const bypassRes = await request(app).get(`/api/v1/hotels/search?${queryStr}&bypassCache=true`);
     expect(bypassRes.status).toBe(200);

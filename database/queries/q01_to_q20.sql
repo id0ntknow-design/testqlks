@@ -104,7 +104,6 @@ WHERE h.approval_status = 'APPROVED'
 ORDER BY h.star_rating DESC, h.code;
 
 \echo '=== Q05: Khách sạn có nhiều đánh giá và điểm trung bình >= 4.5 (GROUP BY + HAVING) ==='
--- Ngưỡng >= 1 trên bộ demo (trên tập 10k/100k thay >= 10)
 SELECT h.code,
        h.name,
        COUNT(r.id) AS review_count,
@@ -112,7 +111,7 @@ SELECT h.code,
 FROM hotels h
 JOIN reviews r ON r.hotel_id = h.id
 GROUP BY h.id, h.code, h.name
-HAVING COUNT(r.id) >= 1
+HAVING COUNT(r.id) >= 10
    AND AVG(r.rating) >= 4.5
 ORDER BY avg_score DESC;
 
@@ -197,7 +196,7 @@ JOIN hotels h ON h.id = rt.hotel_id
 WHERE ri.stay_date >= DATE_TRUNC('month', CURRENT_DATE)::DATE
   AND ri.stay_date < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
 GROUP BY h.code, rt.id, rt.code, rt.name
-HAVING COUNT(*) FILTER (WHERE ri.is_closed = FALSE AND ri.total_allotment > 0 AND ri.booked_count = ri.total_allotment) >= 0
+HAVING COUNT(*) FILTER (WHERE ri.is_closed = FALSE AND ri.total_allotment > 0 AND ri.booked_count = ri.total_allotment) > 15
 ORDER BY sold_out_days DESC, h.code;
 
 \echo '=== Q10: Tiền thu ròng lũy kế theo ngày của từng khách sạn trong kỳ (SUM OVER) ==='
@@ -251,7 +250,7 @@ WHERE h.approval_status = 'APPROVED'
   )
 ORDER BY h.code;
 
-\echo '=== Q13: Khách sạn có tỷ lệ hủy cao nhất trong kỳ (HAVING >= 1 trên demo; >= 20 trên 10k) ==='
+\echo '=== Q13: Khách sạn có tỷ lệ hủy cao nhất trong kỳ (ít nhất 20 đơn trong 30 ngày qua) ==='
 WITH hotel_cancel_stats AS (
     SELECT h.id,
            h.code,
@@ -260,8 +259,9 @@ WITH hotel_cancel_stats AS (
            COUNT(b.id) FILTER (WHERE b.status = 'CANCELLED') AS cancelled_orders
       FROM hotels h
       JOIN bookings b ON b.hotel_id = h.id
+     WHERE b.created_at >= NOW() - INTERVAL '30 days'
      GROUP BY h.id, h.code, h.name
-    HAVING COUNT(b.id) >= 1
+    HAVING COUNT(b.id) >= 20
 )
 SELECT code,
        name,

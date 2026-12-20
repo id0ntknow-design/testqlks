@@ -82,19 +82,13 @@ export function PartnerReportsPage() {
   }, [payments, overview]);
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page space-y-6">
       {/* Filters */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
-              Báo cáo Công suất & Doanh thu Đối tác
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Đọc trực tiếp từ View <code className="font-mono text-xs">v_hotel_daily_occupancy</code>,{' '}
-              <code className="font-mono text-xs">v_hotel_payment_summary</code> và các truy vấn phân tích{' '}
-              <code className="font-mono text-xs">Q08–Q10, Q13–Q14, Q17</code>.
-            </p>
+            <h1 className="page-title">Hiệu quả kinh doanh</h1>
+            <p className="page-description">Theo dõi doanh thu, công suất và xu hướng đặt phòng.</p>
           </div>
 
           <div className="flex flex-wrap items-end gap-3">
@@ -170,36 +164,36 @@ export function PartnerReportsPage() {
       ) : (
         <>
           {/* KPI Summary Cards */}
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tổng tiền thu (CHARGE)
+                Tiền đã thu
               </span>
-              <p className="mt-2 font-mono text-2xl font-extrabold text-primary tabular-nums">
+              <p className="mt-2 text-xl font-extrabold text-primary tabular-nums">
                 {formatVnd(kpiTotals.totalCharged)}
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tổng tiền hoàn (REFUND)
+                Tiền đã hoàn
               </span>
-              <p className="mt-2 font-mono text-2xl font-extrabold text-amber-700 tabular-nums">
+              <p className="mt-2 text-xl font-extrabold text-amber-700 tabular-nums">
                 {formatVnd(kpiTotals.totalRefunded)}
               </p>
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Doanh thu ròng thực thu
+            <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5 shadow-sm">
+              <span className="text-xs font-bold text-primary">
+                Doanh thu sau hoàn tiền
               </span>
-              <p className="mt-2 font-mono text-2xl font-extrabold text-emerald-700 tabular-nums">
+              <p className="mt-2 text-xl font-extrabold text-emerald-700 tabular-nums">
                 {formatVnd(kpiTotals.netCollected)}
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Tỷ lệ hủy đơn (Q13)
+                Tỷ lệ hủy đơn
               </span>
-              <p className="mt-2 font-mono text-2xl font-extrabold text-slate-900 tabular-nums">
+              <p className="mt-2 text-xl font-extrabold text-slate-900 tabular-nums">
                 {kpiTotals.cancelPct}%
               </p>
               <span className="text-xs text-slate-500">
@@ -214,14 +208,14 @@ export function PartnerReportsPage() {
               <div className="mb-4 flex items-center gap-2">
                 <BarChart3 className="h-5 w-5 text-primary" aria-hidden="true" />
                 <h2 className="text-base font-extrabold text-slate-900">
-                  Công suất phòng theo ngày (v_hotel_daily_occupancy)
+                  Công suất theo ngày
                 </h2>
               </div>
               {!occupancy || occupancy.dailyOccupancy.length === 0 ? (
                 <p className="text-sm text-slate-500">Không có dữ liệu công suất trong khoảng ngày này.</p>
               ) : (
                 <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
-                  {occupancy.dailyOccupancy.slice(0, 30).map((row) => {
+                  {occupancy.dailyOccupancy.map((row) => {
                     const pct = Math.min(100, Math.max(0, row.occupancyRatePct));
                     return (
                       <div key={`${row.hotelId}-${row.stayDate}`} className="space-y-1">
@@ -259,9 +253,9 @@ export function PartnerReportsPage() {
                     key={h.hotelId}
                     className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-slate-900">
-                        {h.hotelCode} · {h.hotelName}
+                        {h.hotelName}
                       </span>
                       <span className="font-mono font-extrabold text-emerald-700 tabular-nums">
                         {formatVnd(h.netCollected)}
@@ -282,7 +276,7 @@ export function PartnerReportsPage() {
               <div className="mb-3 flex items-center gap-2">
                 <TrendingUp className="h-5 w-5 text-primary" aria-hidden="true" />
                 <h2 className="text-base font-extrabold text-slate-900">
-                  Tổng hợp thu/hoàn theo tháng (Q08)
+                  Thu và hoàn tiền theo tháng
                 </h2>
               </div>
               <div className="overflow-x-auto">
@@ -313,12 +307,12 @@ export function PartnerReportsPage() {
               <div className="mb-3 flex items-center gap-2">
                 <AlertCircle className="h-5 w-5 text-amber-600" aria-hidden="true" />
                 <h2 className="text-base font-extrabold text-slate-900">
-                  Hạng phòng bán hết (Q09) & Đơn chưa đánh giá (Q17)
+                  Phòng kín và phản hồi của khách
                 </h2>
               </div>
               <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="mb-1.5 font-bold text-slate-700">Số ngày kín phòng theo hạng (Q09)</h3>
+                  <h3 className="mb-1.5 font-bold text-slate-700">Số ngày kín phòng theo hạng</h3>
                   {!occupancy || occupancy.soldOutRoomTypes.length === 0 ? (
                     <p className="text-slate-500">Chưa có hạng phòng nào hết sạch quỹ ngày.</p>
                   ) : (
@@ -337,7 +331,7 @@ export function PartnerReportsPage() {
 
                 <div>
                   <h3 className="mb-1.5 font-bold text-slate-700">
-                    Đơn COMPLETED chưa được khách đánh giá (Q17)
+                    Đơn đã hoàn tất, chưa có đánh giá
                   </h3>
                   {!overview || overview.unreviewedCompletedBookings.length === 0 ? (
                     <p className="text-slate-500">Tất cả đơn hoàn tất đều đã có đánh giá.</p>

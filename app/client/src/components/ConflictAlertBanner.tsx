@@ -24,25 +24,25 @@ export function ConflictAlertBanner({
   const kind = apiErr?.conflictKind ?? null;
   const message = typeof error === 'string' ? error : error.message;
 
-  let title = 'Không thể thực hiện yêu cầu';
-  let guidance = 'Vui lòng kiểm tra lại dữ liệu đầu vào và thử lại.';
+  let title = 'Chưa thực hiện được thao tác';
+  let guidance = message;
+  let diagnostic: string | undefined;
 
-  if (isConflict && kind === 'INVENTORY_EXHAUSTED') {
-    title = 'Xung đột đồng thời HTTP 409 · Quỹ phòng không đủ (P0002)';
-    guidance =
-      'Phòng cuối vừa được khách khác giữ chỗ hoặc quỹ phòng đã bị khóa/giảm thấp hơn số lượng đặt. Hệ thống đã tự động tải lại tồn phòng thực tế từ PostgreSQL.';
-  } else if (isConflict && kind === 'ROOM_OVERLAP') {
-    title = 'Xung đột lịch phòng vật lý HTTP 409 · Ràng buộc GiST (23P01)';
-    guidance =
-      'Ràng buộc EXCLUDE USING GiST đã chặn gán phòng vật lý do bị trùng khoảng ngày lưu trú (stay_period). Hệ thống đã tự động làm mới danh sách phòng trống Q19.';
-  } else if (isConflict && kind === 'ROOM_UNAVAILABLE') {
-    title = 'Phòng vật lý không khả dụng HTTP 409 · Ràng buộc phòng (P0002)';
-    guidance =
-      'Phòng được chọn hiện đang OCCUPIED, MAINTENANCE hoặc OUT_OF_SERVICE. Hệ thống đã tự động làm mới danh sách phòng trống Q19.';
+  if (kind === 'INVENTORY_EXHAUSTED') {
+    title = 'Không còn đủ phòng';
+    guidance = 'Hãy giảm số phòng, chọn hạng phòng khác hoặc đổi ngày lưu trú.';
+    diagnostic = 'P0002';
+  } else if (kind === 'ROOM_OVERLAP') {
+    title = 'Phòng đã có lịch trong kỳ lưu trú';
+    guidance = 'Hãy chọn phòng khác cho đơn này.';
+    diagnostic = '23P01';
+  } else if (kind === 'ROOM_UNAVAILABLE') {
+    title = 'Phòng này hiện không khả dụng';
+    guidance = 'Hãy chọn một phòng đang sẵn sàng.';
+    diagnostic = 'P0002';
   } else if (isConflict) {
-    title = `Xung đột dữ liệu HTTP 409 (${apiErr?.code ?? 'CONFLICT'})`;
-    guidance =
-      'Trạng thái nghiệp vụ hoặc ràng buộc duy nhất đã thay đổi bởi phiên làm việc khác. Hãy làm mới dữ liệu trước khi thao tác tiếp.';
+    title = 'Dữ liệu vừa thay đổi';
+    guidance = 'Hãy làm mới dữ liệu và thử lại.';
   }
 
   return (
@@ -55,29 +55,26 @@ export function ConflictAlertBanner({
           : 'border-amber-300 bg-amber-50 text-amber-950'
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           {isConflict ? (
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
           ) : (
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
           )}
           <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-bold">{title}</p>
-              {apiErr && (
-                <span className="rounded bg-white/80 px-2 py-0.5 font-mono text-xs font-semibold text-slate-800 border border-slate-200">
-                  {apiErr.status} · {apiErr.code}
-                </span>
-              )}
-              {apiErr?.requestId && (
-                <span className="font-mono text-xs text-slate-600">
-                  req:{apiErr.requestId}
-                </span>
-              )}
-            </div>
-            <p className="text-sm leading-relaxed">{message}</p>
-            {isConflict && <p className="text-xs text-red-800">{guidance}</p>}
+            <p className="text-sm font-bold">{title}</p>
+            <p className="text-sm leading-relaxed">{guidance}</p>
+            {apiErr && (
+              <details className="text-xs opacity-90">
+                <summary className="cursor-pointer">Chi tiết kỹ thuật</summary>
+                <p className="mt-1 break-all font-mono">
+                  {apiErr.status} · {apiErr.code}{diagnostic && ` · ${diagnostic}`}
+                  {apiErr.requestId && ` · ${apiErr.requestId}`}
+                </p>
+                {isConflict && <p>{message}</p>}
+              </details>
+            )}
             {autoRefreshedMessage && (
               <p className="text-xs font-semibold text-emerald-800">{autoRefreshedMessage}</p>
             )}

@@ -149,13 +149,11 @@ export function MyBookingsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="guest-page space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">Đơn đặt phòng của tôi</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Theo dõi trạng thái giữ chỗ, snapshot giá từng đêm, hủy hoàn tiền theo chính sách & viết đánh giá sau trả phòng.
-          </p>
+          <h1 className="page-title">Đơn đặt phòng của tôi</h1>
+            <p className="page-description">Xem lịch lưu trú, thanh toán và quản lý các chuyến đi của bạn.</p>
         </div>
         <button
           type="button"
@@ -174,6 +172,7 @@ export function MyBookingsPage() {
           <button
             key={f.value || 'ALL'}
             type="button"
+            aria-pressed={statusFilter === f.value}
             onClick={() => setStatusFilter(f.value)}
             className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
               statusFilter === f.value
@@ -211,7 +210,7 @@ export function MyBookingsPage() {
         </div>
       ) : bookings.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
-          Không có đơn nào trong trạng thái này.
+          Chưa có đơn đặt phòng phù hợp.
         </div>
       ) : (
         <div className="space-y-4">
@@ -227,7 +226,8 @@ export function MyBookingsPage() {
                 className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
               >
                 <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
+                    <h2 className="text-xl font-bold text-slate-900">{booking.hotel.name}</h2>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-md bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-extrabold text-primary">
                         {booking.bookingCode}
@@ -237,9 +237,7 @@ export function MyBookingsPage() {
                         <CountdownTimer holdExpiresAt={booking.holdExpiresAt} />
                       )}
                     </div>
-                    <h2 className="text-lg font-extrabold text-slate-900">
-                      {booking.hotel.name}
-                    </h2>
+
                     <p className="text-xs text-slate-600">
                       {formatDateVi(booking.checkInDate)} → {formatDateVi(booking.checkOutDate)} ·{' '}
                       {booking.guestCount} khách ·{' '}
@@ -248,7 +246,7 @@ export function MyBookingsPage() {
                   </div>
 
                   <div className="text-right">
-                    <span className="block text-xs text-slate-500">Tổng giá trị đơn</span>
+                    <span className="block text-xs text-slate-500">Tổng tiền</span>
                     <span className="font-mono text-xl font-extrabold text-primary tabular-nums">
                       {formatVnd(booking.totalAmount)}
                     </span>
@@ -259,6 +257,7 @@ export function MyBookingsPage() {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                   <button
                     type="button"
+                    aria-expanded={isExpanded}
                     onClick={() => void toggleDetail(booking.id)}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
                   >
@@ -267,7 +266,7 @@ export function MyBookingsPage() {
                     ) : (
                       <ChevronDown className="h-4 w-4" aria-hidden="true" />
                     )}
-                    <span>{isExpanded ? 'Thu gọn chi tiết' : 'Xem snapshot giá & thanh toán'}</span>
+                    <span>{isExpanded ? 'Thu gọn chi tiết' : 'Xem chi tiết đơn'}</span>
                   </button>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -279,12 +278,14 @@ export function MyBookingsPage() {
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white hover:bg-primary-hover disabled:opacity-60"
                       >
                         <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Thanh toán ngay</span>
+                        <span>Thanh toán mô phỏng</span>
                       </button>
                     )}
 
                     {canCancel && (
-                      <div className="flex items-center gap-2">
+                      <details className="catalog-add max-w-full">
+                        <summary>Hủy đơn</summary>
+                        <div className="flex flex-wrap items-center gap-2">
                         <input
                           type="text"
                           value={cancelReasons[booking.id] ?? ''}
@@ -305,9 +306,10 @@ export function MyBookingsPage() {
                           className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-60"
                         >
                           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Hủy đơn</span>
+                          <span>Xác nhận hủy</span>
                         </button>
-                      </div>
+                        </div>
+                      </details>
                     )}
 
                     {booking.status === 'COMPLETED' && !booking.review && (
@@ -400,7 +402,7 @@ export function MyBookingsPage() {
                   <div className="mt-4 grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-2">
                     <div className="space-y-2">
                       <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-600">
-                        Snapshot giá từng đêm & Chính sách hủy
+                        Giá từng đêm và chính sách hủy
                       </h3>
                       <p className="text-xs text-slate-700">
                         <strong>{detail.policySnapshot.name}</strong> (miễn phí trước{' '}
@@ -413,13 +415,13 @@ export function MyBookingsPage() {
                             <tr>
                               <th className="px-2.5 py-1.5">Ngày ở</th>
                               <th className="px-2.5 py-1.5">SL</th>
-                              <th className="px-2.5 py-1.5 text-right">Đơn giá snapshot</th>
+                              <th className="px-2.5 py-1.5 text-right">Giá mỗi đêm</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
                             {detail.nightRates.map((nr, idx) => (
                               <tr key={`${nr.roomTypeId}-${nr.stayDate}-${idx}`}>
-                                <td className="px-2.5 py-1.5">{nr.stayDate}</td>
+                                <td className="px-2.5 py-1.5">{formatDateVi(nr.stayDate)}</td>
                                 <td className="px-2.5 py-1.5">{nr.quantity}</td>
                                 <td className="px-2.5 py-1.5 text-right tabular-nums">
                                   {formatVnd(nr.nightlyPriceSnapshot)}

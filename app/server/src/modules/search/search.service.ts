@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
@@ -10,7 +9,6 @@ import {
 import type { SearchHotelsQuery } from './search.schema.js';
 
 const LOCATION_DESC_TTL_SECONDS = 3600;
-const SEARCH_RESULT_TTL_SECONDS = 60;
 
 export interface SearchAvailableRoomTypeDto {
   roomTypeId: string;
@@ -56,29 +54,17 @@ interface SearchRawRow {
   estimated_total_amount: Prisma.Decimal | number | string;
 }
 
-function buildSearchCacheKey(version: string, query: SearchHotelsQuery): string {
-  const normQuery = JSON.stringify({
-    locationCode: query.locationCode ?? null,
-    checkIn: query.checkIn,
-    checkOut: query.checkOut,
-    guests: query.guests,
-    roomsNeeded: query.roomsNeeded,
-    amenityCodes: [...query.amenityCodes].sort(),
-    starRating: query.starRating ?? null,
-  });
-  const hash = crypto.createHash('sha256').update(normQuery).digest('hex');
-  return `ota:v1:search:v${version}:${hash}`;
-}
-
 async function getDescendantLocationIdsQ04(
   locationCode: string,
   bypassCache: boolean,
-): Promise<bigint[]> {
-  const cacheKey = `ota:v1:locations:desc:${locationCode}`;
-  if (env.REDIS_ENABLED && !bypassCache) {
+): Promise<{ ids: bigint[]; hit: boolean }> {
+  const cacheKey = env.REDIS_ENABLED && !bypassCache
+    ? `ota:v2:search-locations:v${await getSearchVersion()}:${locationCode}`
+    : null;
+  if (cacheKey) {
     const cached = await cacheGetJson<string[]>(cacheKey);
     if (cached !== null) {
-      return cached.map((id) => BigInt(id));
+      return { ids: cached.map((id) => BigInt(id)), hit: true };
     }
   }
 
@@ -96,50 +82,23 @@ async function getDescendantLocationIdsQ04(
   `;
 
   const ids = rows.map((row) => row.id);
-  if (env.REDIS_ENABLED && !bypassCache) {
+  if (cacheKey) {
     await cacheSetJson(
       cacheKey,
       ids.map((id) => id.toString()),
       LOCATION_DESC_TTL_SECONDS,
     );
   }
-  return ids;
+  return { ids, hit: false };
 }
 
-/**
- * Searches approved active hotels with room types available across every night
- * of `[checkIn, checkOut)` (Q01 + Q04 recursive locations + Q11 relational division)
- * using versioned Redis cache-aside (`ota:v1:search:v{ver}:{sha256}`).
- */
+/** Resolves the location scope from cache and checks current hotel status, prices and inventory in PostgreSQL. */
 export async function searchHotels(query: SearchHotelsQuery): Promise<SearchHotelsResult> {
-  const useCache = env.REDIS_ENABLED && !query.bypassCache;
-  let searchCacheKey: string | null = null;
-
-  if (useCache) {
-    const version = await getSearchVersion();
-    searchCacheKey = buildSearchCacheKey(version, query);
-    const cached = await cacheGetJson<SearchHotelItemDto[]>(searchCacheKey);
-    if (cached !== null) {
-      return {
-        cache: { hit: true, redisEnabled: env.REDIS_ENABLED },
-        items: cached,
-      };
-    }
-  }
-
-  let locationIds: bigint[] | null = null;
-  if (query.locationCode !== undefined) {
-    locationIds = await getDescendantLocationIdsQ04(query.locationCode, query.bypassCache);
-    if (locationIds.length === 0) {
-      if (useCache && searchCacheKey) {
-        await cacheSetJson(searchCacheKey, [], SEARCH_RESULT_TTL_SECONDS);
-      }
-      return {
-        cache: { hit: false, redisEnabled: env.REDIS_ENABLED },
-        items: [],
-      };
-    }
-  }
+  const scope = query.locationCode === undefined
+    ? null
+    : await getDescendantLocationIdsQ04(query.locationCode, query.bypassCache);
+  const locationIds = scope?.ids ?? null;
+  const cache = { hit: scope?.hit ?? false, redisEnabled: env.REDIS_ENABLED };
 
   const locationFilter =
     locationIds !== null
@@ -188,6 +147,7 @@ export async function searchHotels(query: SearchHotelsQuery): Promise<SearchHote
     JOIN room_inventory ri ON ri.room_type_id = rt.id
     WHERE rt.is_active = TRUE
       AND (rt.max_adults + rt.max_children) * ${query.roomsNeeded}::int >= ${query.guests}::int
+      AND ri.is_closed = FALSE
       AND ri.stay_date >= ${query.checkIn}::date
       AND ri.stay_date < ${query.checkOut}::date
       ${locationFilter}
@@ -246,13 +206,5 @@ export async function searchHotels(query: SearchHotelsQuery): Promise<SearchHote
     });
   }
 
-  const items = Array.from(hotelMap.values());
-  if (useCache && searchCacheKey) {
-    await cacheSetJson(searchCacheKey, items, SEARCH_RESULT_TTL_SECONDS);
-  }
-
-  return {
-    cache: { hit: false, redisEnabled: env.REDIS_ENABLED },
-    items,
-  };
+  return { cache, items: Array.from(hotelMap.values()) };
 }

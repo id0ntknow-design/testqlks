@@ -274,7 +274,7 @@ export const openApiSpec = {
           checkInDate: { type: 'string', format: 'date', example: '2026-12-20' },
           checkOutDate: { type: 'string', format: 'date', example: '2026-12-22' },
           guestCount: { type: 'integer', minimum: 1, example: 2 },
-          holdMinutes: { type: 'integer', minimum: 1, maximum: 120, default: 15 },
+          holdMinutes: { type: 'integer', enum: [15], default: 15 },
           items: {
             type: 'array',
             items: {

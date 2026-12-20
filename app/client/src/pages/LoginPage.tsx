@@ -88,71 +88,15 @@ export function LoginPage() {
   }
 
   return (
-    <div className="mx-auto grid max-w-5xl grid-cols-1 gap-8 py-4 lg:grid-cols-12">
-      {/* Left Column: Demo Role Switcher */}
-      <section className="space-y-4 lg:col-span-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h1 className="text-xl font-extrabold text-slate-900">
-                Chuyển nhanh 3 vai trò Demo
-              </h1>
-              <p className="mt-1 text-sm text-slate-600">
-                Dữ liệu mẫu từ <code className="font-mono text-xs text-primary">08_seed_demo.sql</code>
-                , mật khẩu mặc định{' '}
-                <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-900">
-                  {DEMO_SEED_PASSWORD}
-                </code>
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {DEMO_ACCOUNTS.map((acct) => {
-              const Icon = ROLE_ICON_MAP[acct.role];
-              const isBusy = demoLoadingRole === acct.role;
-              return (
-                <button
-                  key={acct.role}
-                  type="button"
-                  disabled={Boolean(demoLoadingRole) || submitting}
-                  onClick={() => void handleDemoLogin(acct.role)}
-                  className="group flex w-full cursor-pointer items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left transition-colors duration-200 hover:border-primary hover:bg-blue-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">{acct.label}</span>
-                        <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-primary border border-slate-200">
-                          {acct.role}
-                        </span>
-                      </div>
-                      <p className="font-mono text-xs font-medium text-slate-700">
-                        {acct.subtitle} · {acct.email}
-                      </p>
-                      <p className="text-xs text-slate-600">{acct.seededNote}</p>
-                    </div>
-                  </div>
-                  <span className="mt-2 inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-primary border border-slate-200 group-hover:bg-primary group-hover:text-white group-hover:border-primary transition-colors duration-200">
-                    <span>{isBusy ? 'Đang vào...' : 'Vào ngay'}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Right Column: Standard Login / Register Form */}
-      <section className="lg:col-span-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="auth-layout guest-page">
+      <div className="auth-cover" aria-hidden="true" />
+      <section className="auth-panel">
+        <h1 className="page-title">{mode === 'login' ? 'Đăng nhập VinaStay' : 'Tạo tài khoản'}</h1>
+        <div className="mt-6">
           <div className="mb-6 flex rounded-xl border border-slate-200 bg-slate-100 p-1">
             <button
               type="button"
+              aria-pressed={mode === 'login'}
               onClick={() => {
                 setMode('login');
                 setError(null);
@@ -168,6 +112,7 @@ export function LoginPage() {
             </button>
             <button
               type="button"
+              aria-pressed={mode === 'register'}
               onClick={() => {
                 setMode('register');
                 setError(null);
@@ -223,7 +168,7 @@ export function LoginPage() {
                   </div>
                   <div>
                     <label htmlFor="auth-role" className="mb-1 block text-xs font-bold text-slate-700">
-                      Vai trò (BR02 chặn tự tạo ADMIN)
+                      Loại tài khoản
                     </label>
                     <select
                       id="auth-role"
@@ -231,8 +176,8 @@ export function LoginPage() {
                       onChange={(e) => setRegisterRole(e.target.value as 'CUSTOMER' | 'PARTNER')}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-secondary/30"
                     >
-                      <option value="CUSTOMER">CUSTOMER (Khách đặt phòng)</option>
-                      <option value="PARTNER">PARTNER (Đối tác khách sạn)</option>
+                      <option value="CUSTOMER">Khách đặt phòng</option>
+                      <option value="PARTNER">Đối tác khách sạn</option>
                     </select>
                   </div>
                 </div>
@@ -249,7 +194,7 @@ export function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="an.nguyen@example.vn"
+                autoComplete="email"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-secondary/30"
               />
             </div>
@@ -265,7 +210,7 @@ export function LoginPage() {
                 minLength={mode === 'register' ? 8 : 1}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={DEMO_SEED_PASSWORD}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-secondary/30"
               />
             </div>
@@ -279,11 +224,49 @@ export function LoginPage() {
                 {submitting
                   ? 'Đang xử lý...'
                   : mode === 'login'
-                    ? 'Đăng nhập hệ thống'
+                    ? 'Đăng nhập'
                     : 'Tạo tài khoản mới'}
               </span>
             </button>
           </form>
+
+          <details className="mt-6 border-t border-slate-200 pt-4">
+            <summary className="cursor-pointer py-2 text-sm font-semibold text-primary">Dùng thử với tài khoản demo</summary>
+            <p className="mb-3 text-xs text-slate-600">Mật khẩu dùng thử: <code>{DEMO_SEED_PASSWORD}</code></p>
+          <div className="space-y-3">
+            {DEMO_ACCOUNTS.map((acct) => {
+              const Icon = ROLE_ICON_MAP[acct.role];
+              const isBusy = demoLoadingRole === acct.role;
+              return (
+                <button
+                  key={acct.role}
+                  type="button"
+                  disabled={Boolean(demoLoadingRole) || submitting}
+                  onClick={() => void handleDemoLogin(acct.role)}
+                  className="group flex w-full cursor-pointer items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-left transition-colors duration-200 hover:border-primary hover:bg-blue-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900">{acct.label}</span>
+                      </div>
+                      <p className="font-mono text-xs font-medium text-slate-700">
+                        {acct.email}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="mt-2 inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-primary border border-slate-200 group-hover:bg-primary group-hover:text-white group-hover:border-primary transition-colors duration-200">
+                    <span>{isBusy ? 'Đang vào...' : 'Vào ngay'}</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          </details>
         </div>
       </section>
     </div>

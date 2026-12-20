@@ -47,7 +47,7 @@ export const bookingHoldSchema = z
     checkInDate: isoDateSchema,
     checkOutDate: isoDateSchema,
     guestCount: z.coerce.number().int().positive().max(100),
-    holdMinutes: z.coerce.number().int().min(1).max(120).optional().default(15),
+    holdMinutes: z.literal(15).default(15),
     items: z.array(bookingItemInputSchema).min(1),
   })
   .refine((data) => data.checkOutDate > data.checkInDate, {

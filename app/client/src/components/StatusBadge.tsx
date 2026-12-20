@@ -19,7 +19,7 @@ interface BadgeStyle {
 
 const STATUS_MAP: Record<string, BadgeStyle> = {
   HOLD: {
-    label: 'Đang giữ chỗ (HOLD)',
+    label: 'Đang giữ chỗ',
     classes: 'bg-amber-50 text-amber-800 border-amber-200',
     Icon: Clock,
   },
@@ -113,10 +113,12 @@ export function CacheTelemetryBadge({
   hit,
   redisEnabled,
   latencyMs,
+  locationScope = false,
 }: {
   hit: boolean;
   redisEnabled: boolean;
   latencyMs?: number | null;
+  locationScope?: boolean;
 }) {
   if (!redisEnabled) {
     return (
@@ -141,7 +143,9 @@ export function CacheTelemetryBadge({
       ) : (
         <Database className="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
       )}
-      <span>{hit ? 'CACHE HIT · Redis' : 'CACHE MISS · PostgreSQL'}</span>
+      <span>{locationScope
+        ? (hit ? 'Địa điểm từ Redis · Phòng từ PostgreSQL' : 'Tìm phòng từ PostgreSQL')
+        : (hit ? 'CACHE HIT · Redis' : 'CACHE MISS · PostgreSQL')}</span>
       {typeof latencyMs === 'number' && <span className="opacity-80">({latencyMs} ms)</span>}
     </span>
   );

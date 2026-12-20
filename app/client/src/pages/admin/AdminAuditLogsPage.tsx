@@ -5,6 +5,19 @@ import type { AuditLogItemDto, PaginationMeta } from '../../api/types.ts';
 import { ConflictAlertBanner } from '../../components/ConflictAlertBanner.tsx';
 import { formatDateTimeVi } from '../../lib/format.ts';
 
+const ENTITY_LABELS: Record<string, string> = {
+  bookings: 'Đơn đặt phòng',
+  hotels: 'Khách sạn',
+  payments: 'Thanh toán',
+  room_inventory: 'Lịch mở bán',
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  INSERT: 'Tạo mới',
+  UPDATE: 'Cập nhật',
+  DELETE: 'Xóa',
+};
+
 export function AdminAuditLogsPage() {
   const [entityType, setEntityType] = useState('');
   const [entityId, setEntityId] = useState('');
@@ -13,6 +26,7 @@ export function AdminAuditLogsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
+  const [appliedFilters, setAppliedFilters] = useState({ entityType, entityId, action, actorId, from, to });
 
   const [logs, setLogs] = useState<AuditLogItemDto[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
@@ -25,23 +39,23 @@ export function AdminAuditLogsPage() {
     setError(null);
     try {
       const res = await api.getAdminAuditLogs({
-        entityType: entityType.trim() || undefined,
-        entityId: entityId.trim() || undefined,
-        action: action.trim() || undefined,
-        actorId: actorId.trim() || undefined,
-        from: from || undefined,
-        to: to || undefined,
+        entityType: appliedFilters.entityType || undefined,
+        entityId: appliedFilters.entityId.trim() || undefined,
+        action: appliedFilters.action || undefined,
+        actorId: appliedFilters.actorId.trim() || undefined,
+        from: appliedFilters.from || undefined,
+        to: appliedFilters.to || undefined,
         page: targetPage,
         pageSize: 20,
       });
       setLogs(res.items);
       setPagination(res.pagination);
     } catch (err) {
-      setError(err instanceof Error ? err : 'Không tải được nhật ký audit');
+      setError(err instanceof Error ? err : 'Không tải được nhật ký hoạt động');
     } finally {
       setLoading(false);
     }
-  }, [entityType, entityId, action, actorId, from, to, page]);
+  }, [appliedFilters, page]);
 
   useEffect(() => {
     void loadLogs(page);
@@ -50,43 +64,39 @@ export function AdminAuditLogsPage() {
   function handleFilterSubmit(e: FormEvent) {
     e.preventDefault();
     setPage(1);
-    void loadLogs(1);
+    setAppliedFilters({ entityType, entityId, action, actorId, from, to });
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page space-y-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center gap-2">
           <ClipboardList className="h-5 w-5 text-primary" aria-hidden="true" />
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
-              Nhật ký Hệ thống Bất biến (<code className="font-mono text-primary">audit_logs</code> · Q20)
-            </h1>
-            <p className="text-sm text-slate-600">
-              Ghi nhận tự động qua PostgreSQL Trigger kèm <code className="font-mono text-xs">actor_id</code>, trạng thái JSONB <code className="font-mono text-xs">old_data / new_data</code>.
-            </p>
+            <h1 className="page-title">Nhật ký hoạt động</h1>
+            <p className="page-description">Tìm thay đổi theo loại hồ sơ, thao tác hoặc người thực hiện.</p>
           </div>
         </div>
 
-        <form onSubmit={handleFilterSubmit} className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3 lg:grid-cols-7">
+        <form onSubmit={handleFilterSubmit} className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3 xl:grid-cols-4">
           <select
-            aria-label="Lọc theo bảng (entityType)"
+            aria-label="Loại hồ sơ"
             value={entityType}
             onChange={(e) => setEntityType(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="">Tất cả bảng</option>
-            <option value="bookings">bookings</option>
-            <option value="hotels">hotels</option>
-            <option value="payments">payments</option>
-            <option value="room_inventory">room_inventory</option>
+            <option value="">Tất cả loại hồ sơ</option>
+            <option value="bookings">{ENTITY_LABELS.bookings}</option>
+            <option value="hotels">{ENTITY_LABELS.hotels}</option>
+            <option value="payments">{ENTITY_LABELS.payments}</option>
+            <option value="room_inventory">{ENTITY_LABELS.room_inventory}</option>
           </select>
           <input
             type="text"
             value={entityId}
             onChange={(e) => setEntityId(e.target.value)}
-            placeholder="Entity ID (VD: 1)"
-            aria-label="Entity ID"
+            placeholder="Mã hồ sơ (ví dụ 1)"
+            aria-label="Mã hồ sơ"
             className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
           />
           <select
@@ -95,17 +105,17 @@ export function AdminAuditLogsPage() {
             onChange={(e) => setAction(e.target.value)}
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
           >
-            <option value="">Tất cả hành động</option>
-            <option value="INSERT">INSERT</option>
-            <option value="UPDATE">UPDATE</option>
-            <option value="DELETE">DELETE</option>
+            <option value="">Tất cả thao tác</option>
+            <option value="INSERT">{ACTION_LABELS.INSERT}</option>
+            <option value="UPDATE">{ACTION_LABELS.UPDATE}</option>
+            <option value="DELETE">{ACTION_LABELS.DELETE}</option>
           </select>
           <input
             type="text"
             value={actorId}
             onChange={(e) => setActorId(e.target.value)}
-            placeholder="Actor User ID"
-            aria-label="Actor User ID"
+            placeholder="Mã người thực hiện"
+            aria-label="Mã người thực hiện"
             className="rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs"
           />
           <input
@@ -128,7 +138,7 @@ export function AdminAuditLogsPage() {
             className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white hover:bg-primary-hover"
           >
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Truy vấn Q20</span>
+            <span>Lọc hoạt động</span>
           </button>
         </form>
       </section>
@@ -144,13 +154,13 @@ export function AdminAuditLogsPage() {
       {loading ? (
         <div className="flex min-h-[25vh] items-center justify-center gap-2 text-sm text-slate-600">
           <Loader2 className="h-5 w-5 animate-spin text-primary" aria-hidden="true" />
-          <span>Đang truy vấn nhật ký audit...</span>
+          <span>Đang tải hoạt động…</span>
         </div>
       ) : (
         <div className="space-y-3">
           {logs.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-              Không có bản ghi audit_logs nào khớp bộ lọc.
+              Không có hoạt động phù hợp với bộ lọc.
             </div>
           ) : (
             logs.map((log) => {
@@ -166,10 +176,10 @@ export function AdminAuditLogsPage() {
                         #{log.id}
                       </span>
                       <span className="rounded bg-blue-50 px-2 py-0.5 font-mono font-bold text-primary border border-blue-200">
-                        {log.action}
+                        {ACTION_LABELS[log.action] ?? log.action}
                       </span>
                       <span className="font-mono font-bold text-slate-900">
-                        {log.entityType}:{log.entityId}
+                        {ENTITY_LABELS[log.entityType] ?? log.entityType} · #{log.entityId}
                       </span>
                       {log.oldState || log.newState ? (
                         <span className="rounded bg-amber-50 px-2 py-0.5 font-mono text-amber-900 border border-amber-200">
@@ -178,17 +188,18 @@ export function AdminAuditLogsPage() {
                       ) : null}
                     </div>
 
-                    <div className="flex items-center gap-3 text-xs text-slate-600">
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
                       <span>
-                        Actor:{' '}
+                        Người thực hiện:{' '}
                         <strong className="text-slate-900">
                           {log.actorName}
                         </strong>{' '}
-                        {log.actorId ? `(#${log.actorId})` : '(SYSTEM)'}
+                        {log.actorId ? `(#${log.actorId})` : ' (Hệ thống)'}
                       </span>
                       <span className="font-mono">{formatDateTimeVi(log.createdAt)}</span>
                       <button
                         type="button"
+                        aria-expanded={isOpen}
                         onClick={() => setExpandedId(isOpen ? null : log.id)}
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
                       >
@@ -197,7 +208,7 @@ export function AdminAuditLogsPage() {
                         ) : (
                           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        <span>JSONB</span>
+                        <span>{isOpen ? 'Thu gọn' : 'Xem thay đổi'}</span>
                       </button>
                     </div>
                   </div>
@@ -206,7 +217,7 @@ export function AdminAuditLogsPage() {
                     <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 md:grid-cols-2">
                       <div>
                         <span className="mb-1 block font-mono text-[11px] font-bold text-slate-500">
-                          old_data
+                          Trước thay đổi
                         </span>
                         <pre className="max-h-56 overflow-auto rounded-xl bg-slate-900 p-3 font-mono text-[11px] text-slate-100">
                           {JSON.stringify(log.oldData, null, 2)}
@@ -214,7 +225,7 @@ export function AdminAuditLogsPage() {
                       </div>
                       <div>
                         <span className="mb-1 block font-mono text-[11px] font-bold text-slate-500">
-                          new_data
+                          Sau thay đổi
                         </span>
                         <pre className="max-h-56 overflow-auto rounded-xl bg-slate-900 p-3 font-mono text-[11px] text-emerald-200">
                           {JSON.stringify(log.newData, null, 2)}

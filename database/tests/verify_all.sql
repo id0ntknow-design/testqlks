@@ -42,7 +42,7 @@ BEGIN
     -- Kiểm tra đúng 16 bảng vật lý và 3 views
     SELECT COUNT(*) INTO v_tbl_count
       FROM information_schema.tables
-     WHERE table_schema = 'public' AND table_type = 'BASE TABLE';
+     WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations';
     ASSERT v_tbl_count = 16, format('SCHEMA FAIL: Expected 16 tables, got %s', v_tbl_count);
 
     SELECT COUNT(*) INTO v_view_count

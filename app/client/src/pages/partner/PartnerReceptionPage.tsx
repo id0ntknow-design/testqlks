@@ -189,7 +189,7 @@ export function PartnerReceptionPage() {
         setError(err);
         await loadCheckinRoomChoices(checkinDetail, includeBusyForGistDemo);
         setAutoRefreshedMsg(
-          'Danh sách phòng trống Q19 vừa được làm mới từ PostgreSQL để tránh trùng lịch GiST.',
+          'Danh sách phòng trống đã được cập nhật.',
         );
       } else {
         setError(err instanceof Error ? err : 'Check-in thất bại');
@@ -234,25 +234,19 @@ export function PartnerReceptionPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="workspace-page space-y-6">
       {/* Header & Tabs */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-900">
-              Lễ tân Vận hành · Check-in / Check-out
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Gán phòng vật lý theo <code className="font-mono text-xs">Q19</code> qua thủ tục{' '}
-              <code className="font-mono text-xs">sp_check_in_booking</code> (ràng buộc{' '}
-              <code className="font-mono text-xs">EXCLUDE USING GiST 23P01</code>) & trả phòng{' '}
-              <code className="font-mono text-xs">sp_check_out_booking</code>.
-            </p>
+            <h1 className="page-title">Lễ tân</h1>
+            <p className="page-description">Tìm đơn, xếp phòng cho khách đến và xác nhận trả phòng.</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              aria-pressed={tab === 'all_bookings'}
               onClick={() => setTab('all_bookings')}
               className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-bold ${
                 tab === 'all_bookings'
@@ -264,6 +258,7 @@ export function PartnerReceptionPage() {
             </button>
             <button
               type="button"
+              aria-pressed={tab === 'today_q16'}
               onClick={() => setTab('today_q16')}
               className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold ${
                 tab === 'today_q16'
@@ -272,7 +267,7 @@ export function PartnerReceptionPage() {
               }`}
             >
               <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Check-in theo ngày (Q16)</span>
+              <span>Khách đến theo ngày</span>
             </button>
           </div>
         </div>
@@ -291,7 +286,7 @@ export function PartnerReceptionPage() {
               <option value="">Tất cả khách sạn</option>
               {hotels.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {h.code} — {h.name}
+                  {h.name}
                 </option>
               ))}
             </select>
@@ -309,17 +304,17 @@ export function PartnerReceptionPage() {
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
               >
                 <option value="">Tất cả trạng thái</option>
-                <option value="CONFIRMED">CONFIRMED (Chờ Check-in)</option>
-                <option value="CHECKED_IN">CHECKED_IN (Đang lưu trú)</option>
-                <option value="COMPLETED">COMPLETED (Đã trả phòng)</option>
-                <option value="HOLD">HOLD (Đang giữ chỗ)</option>
-                <option value="CANCELLED">CANCELLED (Đã hủy)</option>
+                <option value="CONFIRMED">Chờ nhận phòng</option>
+                <option value="CHECKED_IN">Đang lưu trú</option>
+                <option value="COMPLETED">Đã trả phòng</option>
+                <option value="HOLD">Đang giữ chỗ</option>
+                <option value="CANCELLED">Đã hủy</option>
               </select>
             </div>
           ) : (
             <div>
               <label htmlFor="rec-q16-date" className="mb-1 block text-xs font-bold text-slate-700">
-                Ngày nhận phòng (Q16)
+                Ngày nhận phòng
               </label>
               <input
                 id="rec-q16-date"
@@ -382,20 +377,23 @@ export function PartnerReceptionPage() {
               </p>
             </div>
 
+            <details className="catalog-add">
+              <summary>Tùy chọn demo</summary>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
               <input
                 type="checkbox"
                 checked={includeBusyForGistDemo}
                 onChange={(e) => void handleToggleGistDemo(e.target.checked)}
               />
-              <span>Hiện tất cả phòng (demo xung đột 409 P0002 / 23P01 GiST khi chọn phòng bận hoặc trùng lịch)</span>
+              <span>Hiện cả phòng không khả dụng</span>
             </label>
+            </details>
           </div>
 
           {loadingCheckinModal ? (
             <div className="flex items-center gap-2 py-6 text-xs text-slate-600">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Đang tải danh sách phòng khả dụng Q19...</span>
+              <span>Đang tải phòng trống…</span>
             </div>
           ) : (
             <div className="mt-4 space-y-3">
@@ -456,7 +454,7 @@ export function PartnerReceptionPage() {
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-5 py-2 text-xs font-bold text-white hover:bg-primary-hover disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  <span>Xác nhận Check-in (sp_check_in_booking)</span>
+                  <span>Xác nhận khách đã nhận phòng</span>
                 </button>
               </div>
             </div>
@@ -511,7 +509,7 @@ export function PartnerReceptionPage() {
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-white hover:bg-primary-hover"
                       >
                         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Check-in</span>
+                        <span>Đã nhận phòng</span>
                       </button>
                     </td>
                   </tr>
@@ -573,7 +571,7 @@ export function PartnerReceptionPage() {
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white hover:bg-primary-hover"
                     >
                       <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Check-in & gán phòng</span>
+                      <span>Xếp phòng</span>
                     </button>
                   )}
 
@@ -585,7 +583,7 @@ export function PartnerReceptionPage() {
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
                     >
                       <DoorClosed className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Check-out (sp_check_out_booking)</span>
+                      <span>Trả phòng</span>
                     </button>
                   )}
 
