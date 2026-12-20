@@ -49,7 +49,7 @@ echo "[T09] Phóng 10 phiên PostgreSQL song song đặt cùng 01 phòng cuối 
 for i in $(seq 1 10); do
     (
         if docker compose exec -T postgres psql -U "$PG_USER" -d "$PG_DB" -v ON_ERROR_STOP=1 -c \
-            "CALL sp_create_booking_hold($CUST_ID, $HOTEL_ID, $RT_ID, '$CHECK_IN'::date, '$CHECK_OUT'::date, 1, 2::smallint, NULL, 15, NULL, NULL);" \
+            "CALL sp_create_booking_hold($CUST_ID, $HOTEL_ID, $RT_ID, '$CHECK_IN'::date, '$CHECK_OUT'::date, 1, 2::smallint, 15, NULL, NULL);" \
             >"$TMP_DIR/out_$i.log" 2>&1; then
             echo "SUCCESS" > "$TMP_DIR/res_$i"
         else

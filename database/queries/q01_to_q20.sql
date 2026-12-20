@@ -1,9 +1,9 @@
 -- =============================================================================
 -- q01_to_q20.sql
--- Bộ 20 truy vấn nghiệp vụ minh họa (Q01 - Q20) theo mục V.4 đề cương
+-- Bộ 20 truy vấn nghiệp vụ (Q01 - Q20) theo Mục V đề cương 3 tác nhân (16 bảng)
 -- =============================================================================
 
-\echo '=== Q01: Tìm loại phòng còn đủ số lượng cho toàn bộ đêm [check_in, check_out) tại một khu vực ==='
+\echo '=== Q01: Loại phòng còn đủ số lượng chỗ cho toàn bộ khoảng lưu trú tại điểm đến ==='
 WITH RECURSIVE target_dates AS (
     SELECT CURRENT_DATE + 1 AS check_in,
            CURRENT_DATE + 3 AS check_out,
@@ -24,7 +24,7 @@ SELECT h.code AS hotel_code,
        rt.code AS room_type_code,
        rt.name AS room_type_name,
        MIN(ri.total_allotment - ri.booked_count - ri.held_count) AS min_available_rooms,
-       SUM(ri.nightly_price * td.qty_needed) AS estimated_room_subtotal
+       SUM(ri.nightly_price * td.qty_needed) AS estimated_total_amount
 FROM target_dates td
 JOIN hotels h ON h.location_id IN (SELECT id FROM recursive_locs)
 JOIN room_types rt ON rt.hotel_id = h.id
@@ -45,27 +45,26 @@ WHERE h.approval_status = 'APPROVED'
           OR (ri2.total_allotment - ri2.booked_count - ri2.held_count) < td.qty_needed
   )
 GROUP BY h.code, h.name, rt.code, rt.name
-ORDER BY estimated_room_subtotal ASC;
+ORDER BY estimated_total_amount ASC;
 
-\echo '=== Q02: Liệt kê tất cả khách sạn đã duyệt kèm số đánh giá & số đơn (kể cả chưa có đơn) ==='
+\echo '=== Q02: Mỗi khách sạn có bao nhiêu đánh giá (kể cả khách sạn chưa được đánh giá) ==='
 SELECT h.code,
        h.name,
        h.star_rating,
-       COALESCE(COUNT(DISTINCT b.id), 0) AS total_bookings,
-       COALESCE(COUNT(DISTINCT r.id) FILTER (WHERE r.moderation_status = 'VISIBLE'), 0) AS visible_reviews,
-       COALESCE(ROUND(AVG(r.rating) FILTER (WHERE r.moderation_status = 'VISIBLE'), 2), 0.00) AS computed_avg_rating
+       COUNT(r.id) AS review_count,
+       COALESCE(ROUND(AVG(r.rating), 2), 0.00) AS avg_rating
 FROM hotels h
-LEFT OUTER JOIN bookings b ON b.hotel_id = h.id
-LEFT OUTER JOIN reviews r  ON r.hotel_id = h.id
+LEFT OUTER JOIN reviews r ON r.hotel_id = h.id
 WHERE h.approval_status = 'APPROVED'
   AND h.is_active = TRUE
 GROUP BY h.id, h.code, h.name, h.star_rating
-ORDER BY total_bookings DESC, h.code ASC;
+ORDER BY review_count DESC, h.code ASC;
 
-\echo '=== Q03: Chi tiết đầy đủ một đơn đặt phòng (khách sạn, hạng phòng, giá từng đêm, thanh toán) ==='
+\echo '=== Q03: Một đơn đã chốt giá bao nhiêu cho từng loại phòng/đêm và đã thu/hoàn bao nhiêu ==='
 WITH pay_summary AS (
     SELECT p.booking_id,
-           COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'SUCCESS' AND p.payment_type = 'CHARGE'), 0) AS total_paid
+           COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'SUCCESS' AND p.payment_type = 'CHARGE'), 0) AS total_charged,
+           COALESCE(SUM(p.amount) FILTER (WHERE p.status = 'SUCCESS' AND p.payment_type = 'REFUND'), 0) AS total_refunded
       FROM payments p
      GROUP BY p.booking_id
 )
@@ -76,7 +75,8 @@ SELECT b.booking_code,
        rt.name AS room_type_name,
        COUNT(DISTINCT bi.line_no) AS room_count,
        JSONB_AGG(DISTINCT JSONB_BUILD_OBJECT('stay_date', bnr.stay_date, 'qty', bnr.quantity, 'price', bnr.nightly_price_snapshot)) AS night_rates,
-       COALESCE(ps.total_paid, 0) AS total_paid
+       COALESCE(ps.total_charged, 0) AS total_charged,
+       COALESCE(ps.total_refunded, 0) AS total_refunded
 FROM bookings b
 JOIN users u ON u.id = b.customer_id
 JOIN hotels h ON h.id = b.hotel_id
@@ -85,9 +85,9 @@ JOIN room_types rt ON rt.id = bi.room_type_id
 JOIN booking_night_rates bnr ON bnr.booking_id = b.id AND bnr.room_type_id = bi.room_type_id
 LEFT JOIN pay_summary ps ON ps.booking_id = b.id
 WHERE b.booking_code = 'BK-DEMO-REF01'
-GROUP BY b.id, b.booking_code, b.status, u.full_name, h.name, rt.name, ps.total_paid;
+GROUP BY b.id, b.booking_code, b.status, u.full_name, h.name, rt.name, ps.total_charged, ps.total_refunded;
 
-\echo '=== Q04: Tìm toàn bộ khách sạn nằm trong tỉnh/thành phố và mọi cấp con (CTE đệ quy) ==='
+\echo '=== Q04: Tỉnh/thành phố được chọn có những địa điểm con và khách sạn nào (CTE đệ quy) ==='
 WITH RECURSIVE loc_tree AS (
     SELECT id, parent_id, code, name, level, name::TEXT AS path
       FROM locations
@@ -103,128 +103,121 @@ JOIN loc_tree lt ON lt.id = h.location_id
 WHERE h.approval_status = 'APPROVED'
 ORDER BY h.star_rating DESC, h.code;
 
-\echo '=== Q05: Lọc khách sạn có nhiều đánh giá hiển thị và điểm trung bình >= 4.5 (GROUP BY + HAVING) ==='
--- Ngưỡng ví dụ >= 1 trên bộ demo nhỏ (trên tập 100k thay >= 10)
+\echo '=== Q05: Khách sạn có nhiều đánh giá và điểm trung bình >= 4.5 (GROUP BY + HAVING) ==='
 SELECT h.code,
        h.name,
-       COUNT(r.id) AS visible_review_count,
+       COUNT(r.id) AS review_count,
        ROUND(AVG(r.rating), 2) AS avg_score
 FROM hotels h
 JOIN reviews r ON r.hotel_id = h.id
-WHERE r.moderation_status = 'VISIBLE'
 GROUP BY h.id, h.code, h.name
-HAVING COUNT(r.id) >= 1
+HAVING COUNT(r.id) >= 10
    AND AVG(r.rating) >= 4.5
 ORDER BY avg_score DESC;
 
-\echo '=== Q06: Xếp hạng khách sạn theo tổng doanh thu thuần trong từng tỉnh/thành phố (DENSE_RANK) ==='
+\echo '=== Q06: Xếp hạng khách sạn theo số đêm phòng hoàn thành lưu trú trong thành phố (DENSE_RANK) ==='
 WITH RECURSIVE loc_province AS (
-    SELECT id, parent_id, name, level, id AS root_province_id, name AS province_name
+    SELECT id, parent_id, name, id AS root_province_id, name AS province_name
       FROM locations
      WHERE level = 'PROVINCE'
     UNION ALL
-    SELECT c.id, c.parent_id, c.name, c.level, lp.root_province_id, lp.province_name
+    SELECT c.id, c.parent_id, c.name, lp.root_province_id, lp.province_name
       FROM locations c
       JOIN loc_province lp ON c.parent_id = lp.id
 ),
-hotel_rev AS (
+hotel_room_nights AS (
     SELECT lp.province_name,
            h.code,
            h.name,
-           COALESCE(SUM(b.room_subtotal - b.commission_amount) FILTER (WHERE b.status IN ('CONFIRMED','CHECKED_IN','COMPLETED')), 0) AS net_partner_revenue
+           COALESCE(SUM(bnr.quantity) FILTER (WHERE b.status = 'COMPLETED'), 0) AS completed_room_nights
       FROM hotels h
       JOIN loc_province lp ON lp.id = h.location_id
       LEFT JOIN bookings b ON b.hotel_id = h.id
+      LEFT JOIN booking_night_rates bnr ON bnr.booking_id = b.id
      WHERE h.approval_status = 'APPROVED'
      GROUP BY lp.province_name, h.id, h.code, h.name
 )
 SELECT province_name,
        code,
        name,
-       net_partner_revenue,
-       DENSE_RANK() OVER (PARTITION BY province_name ORDER BY net_partner_revenue DESC) AS city_rank
-FROM hotel_rev
+       completed_room_nights,
+       DENSE_RANK() OVER (PARTITION BY province_name ORDER BY completed_room_nights DESC) AS city_rank
+FROM hotel_room_nights
 ORDER BY province_name, city_rank, code;
 
-\echo '=== Q07: Khách hàng có tổng chi tiêu lớn hơn trung bình khách đặt cùng hạng sao (Correlated Subquery) ==='
-SELECT u.id,
-       u.full_name,
-       h.star_rating,
-       SUM(b.total_amount) AS customer_spend
-FROM bookings b
-JOIN users u ON u.id = b.customer_id
-JOIN hotels h ON h.id = b.hotel_id
-WHERE b.status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED')
-GROUP BY u.id, u.full_name, h.star_rating
-HAVING SUM(b.total_amount) > (
-    SELECT AVG(sub.total_spent)
-      FROM (
-          SELECT b2.customer_id, SUM(b2.total_amount) AS total_spent
-            FROM bookings b2
-            JOIN hotels h2 ON h2.id = b2.hotel_id
-           WHERE b2.status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED')
-             AND h2.star_rating = h.star_rating
-           GROUP BY b2.customer_id
-      ) AS sub
+\echo '=== Q07: Khách sạn có giá trung bình loại phòng mở bán cao hơn mặt bằng cùng địa điểm ==='
+SELECT h.code,
+       h.name,
+       h.location_id,
+       ROUND(AVG(rt.base_price), 0) AS hotel_avg_base_price
+FROM hotels h
+JOIN room_types rt ON rt.hotel_id = h.id
+WHERE h.approval_status = 'APPROVED'
+  AND rt.is_active = TRUE
+GROUP BY h.id, h.code, h.name, h.location_id
+HAVING AVG(rt.base_price) > (
+    SELECT AVG(rt2.base_price)
+      FROM hotels h2
+      JOIN room_types rt2 ON rt2.hotel_id = h2.id
+     WHERE h2.location_id = h.location_id
+       AND h2.approval_status = 'APPROVED'
+       AND rt2.is_active = TRUE
 )
-ORDER BY customer_spend DESC;
+ORDER BY hotel_avg_base_price DESC;
 
-\echo '=== Q08: Doanh thu gộp, hoàn tiền, doanh thu ròng & hoa hồng theo tháng và phương thức thanh toán ==='
+\echo '=== Q08: Mỗi tháng, từng khách sạn ghi nhận tiền thu, tiền hoàn và chênh lệch ==='
 WITH booking_pay_agg AS (
     SELECT DATE_TRUNC('month', COALESCE(p.paid_at, p.created_at))::DATE AS pay_month,
-           p.method,
-           p.booking_id,
-           b.status AS booking_status,
-           b.commission_amount,
+           b.hotel_id,
            COALESCE(SUM(p.amount) FILTER (WHERE p.payment_type = 'CHARGE' AND p.status = 'SUCCESS'), 0) AS charged_amt,
            COALESCE(SUM(p.amount) FILTER (WHERE p.payment_type = 'REFUND' AND p.status = 'SUCCESS'), 0) AS refunded_amt
       FROM payments p
       JOIN bookings b ON b.id = p.booking_id
-      JOIN hotels h ON h.id = b.hotel_id
-     GROUP BY DATE_TRUNC('month', COALESCE(p.paid_at, p.created_at))::DATE, p.method, p.booking_id, b.status, b.commission_amount
+     GROUP BY DATE_TRUNC('month', COALESCE(p.paid_at, p.created_at))::DATE, b.hotel_id
 )
-SELECT pay_month,
-       method,
-       SUM(charged_amt) AS gross_charged,
-       SUM(refunded_amt) AS total_refunded,
-       SUM(charged_amt - refunded_amt) AS net_cashflow,
-       COALESCE(SUM(commission_amount) FILTER (WHERE charged_amt > 0 AND booking_status = 'COMPLETED'), 0) AS completed_commission
-FROM booking_pay_agg
-GROUP BY pay_month, method
-ORDER BY pay_month DESC, method;
+SELECT bpa.pay_month,
+       h.code AS hotel_code,
+       h.name AS hotel_name,
+       bpa.charged_amt AS total_charged,
+       bpa.refunded_amt AS total_refunded,
+       (bpa.charged_amt - bpa.refunded_amt) AS net_collected
+FROM booking_pay_agg bpa
+JOIN hotels h ON h.id = bpa.hotel_id
+ORDER BY bpa.pay_month DESC, net_collected DESC, h.code;
 
-\echo '=== Q09: Loại phòng có số ngày hết phòng (booked_count = total_allotment) vượt ngưỡng ==='
+\echo '=== Q09: Loại phòng có số ngày mở bán đã hết chỗ (booked_count = total_allotment) trong tháng ==='
 SELECT h.code AS hotel_code,
        rt.code AS room_type_code,
        rt.name AS room_type_name,
-       COUNT(*) FILTER (WHERE ri.total_allotment > 0 AND ri.booked_count = ri.total_allotment) AS sold_out_days
+       COUNT(*) FILTER (WHERE ri.is_closed = FALSE AND ri.total_allotment > 0 AND ri.booked_count = ri.total_allotment) AS sold_out_days
 FROM room_inventory ri
 JOIN room_types rt ON rt.id = ri.room_type_id
 JOIN hotels h ON h.id = rt.hotel_id
 WHERE ri.stay_date >= DATE_TRUNC('month', CURRENT_DATE)::DATE
   AND ri.stay_date < (DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month')::DATE
 GROUP BY h.code, rt.id, rt.code, rt.name
-HAVING COUNT(*) FILTER (WHERE ri.total_allotment > 0 AND ri.booked_count = ri.total_allotment) >= 0
+HAVING COUNT(*) FILTER (WHERE ri.is_closed = FALSE AND ri.total_allotment > 0 AND ri.booked_count = ri.total_allotment) > 15
 ORDER BY sold_out_days DESC, h.code;
 
-\echo '=== Q10: Doanh thu lũy kế theo ngày của một đối tác (Window Function SUM() OVER) ==='
-WITH daily_partner_rev AS (
-    SELECT b.check_in_date AS rev_date,
-           SUM(b.room_subtotal) AS daily_gross
-      FROM bookings b
+\echo '=== Q10: Tiền thu ròng lũy kế theo ngày của từng khách sạn trong kỳ (SUM OVER) ==='
+WITH daily_hotel_net AS (
+    SELECT h.code AS hotel_code,
+           DATE_TRUNC('day', COALESCE(p.paid_at, p.created_at))::DATE AS pay_date,
+           SUM(CASE WHEN p.payment_type = 'CHARGE' THEN p.amount ELSE -p.amount END) AS daily_net
+      FROM payments p
+      JOIN bookings b ON b.id = p.booking_id
       JOIN hotels h ON h.id = b.hotel_id
-      JOIN users u ON u.id = h.partner_id
-     WHERE u.email = 'doitac.hanoi@hotelota.vn'
-       AND b.status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED')
-     GROUP BY b.check_in_date
+     WHERE p.status = 'SUCCESS'
+     GROUP BY h.code, DATE_TRUNC('day', COALESCE(p.paid_at, p.created_at))::DATE
 )
-SELECT rev_date,
-       daily_gross,
-       SUM(daily_gross) OVER (ORDER BY rev_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cumulative_gross
-FROM daily_partner_rev
-ORDER BY rev_date ASC;
+SELECT hotel_code,
+       pay_date,
+       daily_net,
+       SUM(daily_net) OVER (PARTITION BY hotel_code ORDER BY pay_date ASC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cumulative_net
+FROM daily_hotel_net
+ORDER BY hotel_code, pay_date;
 
-\echo '=== Q11: Khách sạn sở hữu TẤT CẢ tiện ích bắt buộc (Phép chia quan hệ - Relational Division) ==='
+\echo '=== Q11: Khách sạn sở hữu đầy đủ mọi tiện ích khách chọn (Phép chia quan hệ) ==='
 WITH required_amenities AS (
     SELECT id FROM amenities WHERE code IN ('FREE_WIFI', 'POOL', 'PARKING')
 )
@@ -243,134 +236,108 @@ WHERE h.approval_status = 'APPROVED'
   )
 ORDER BY h.code;
 
-\echo '=== Q12: Khách sạn chưa từng bị mở ticket khiếu nại trong 6 tháng gần nhất (NOT EXISTS) ==='
+\echo '=== Q12: Khách sạn đã duyệt chưa có đơn trong 30 ngày qua ở trạng thái CONFIRMED/CHECKED_IN/COMPLETED ==='
 SELECT h.code, h.name
 FROM hotels h
 WHERE h.approval_status = 'APPROVED'
+  AND h.is_active = TRUE
   AND NOT EXISTS (
       SELECT 1
-        FROM support_tickets st
-        JOIN bookings b ON b.id = st.booking_id
+        FROM bookings b
        WHERE b.hotel_id = h.id
-         AND st.created_at >= NOW() - INTERVAL '6 months'
+         AND b.created_at >= NOW() - INTERVAL '30 days'
+         AND b.status IN ('CONFIRMED', 'CHECKED_IN', 'COMPLETED')
   )
 ORDER BY h.code;
 
-\echo '=== Q13: Tỷ lệ hủy đơn (%) & tiền phạt giữ lại theo khách sạn ==='
-SELECT h.code,
-       h.name,
-       COUNT(b.id) AS total_orders,
-       COUNT(b.id) FILTER (WHERE b.status = 'CANCELLED') AS cancelled_orders,
-       ROUND(
-           COUNT(b.id) FILTER (WHERE b.status = 'CANCELLED')::NUMERIC * 100.0 / NULLIF(COUNT(b.id), 0),
-           2
-       ) AS cancel_rate_pct,
-       COALESCE(SUM(
-           CASE WHEN b.status = 'CANCELLED' THEN
-               COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.booking_id = b.id AND p.payment_type = 'CHARGE' AND p.status = 'SUCCESS'), 0)
-               - COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.booking_id = b.id AND p.payment_type = 'REFUND' AND p.status = 'SUCCESS'), 0)
-           ELSE 0 END
-       ), 0) AS retained_penalty_amount
-FROM hotels h
-JOIN bookings b ON b.hotel_id = h.id
-GROUP BY h.id, h.code, h.name
-HAVING COUNT(b.id) >= 1
-ORDER BY cancel_rate_pct DESC, h.code;
-
-\echo '=== Q14: So sánh công suất phòng thực tế của từng đối tác với trung bình toàn sàn trong quý ==='
-WITH partner_occ AS (
-    SELECT pp.user_id AS partner_id,
-           pp.business_name,
-           COALESCE(SUM(ri.booked_count), 0)::NUMERIC AS total_booked,
-           COALESCE(SUM(ri.total_allotment), 0)::NUMERIC AS total_allotted,
-           ROUND(COALESCE(SUM(ri.booked_count), 0)::NUMERIC * 100.0 / NULLIF(SUM(ri.total_allotment), 0), 2) AS occupancy_pct
-      FROM partner_profiles pp
-      JOIN hotels h ON h.partner_id = pp.user_id
-      JOIN room_types rt ON rt.hotel_id = h.id
-      JOIN room_inventory ri ON ri.room_type_id = rt.id
-     WHERE ri.stay_date >= DATE_TRUNC('quarter', CURRENT_DATE)::DATE - INTERVAL '30 days'
-       AND ri.stay_date <= CURRENT_DATE + 30
-     GROUP BY pp.user_id, pp.business_name
-),
-platform_avg AS (
-    SELECT ROUND(AVG(occupancy_pct), 2) AS avg_platform_occ_pct FROM partner_occ
+\echo '=== Q13: Khách sạn có tỷ lệ hủy cao nhất trong kỳ (ít nhất 20 đơn trong 30 ngày qua) ==='
+WITH hotel_cancel_stats AS (
+    SELECT h.id,
+           h.code,
+           h.name,
+           COUNT(b.id) AS total_orders,
+           COUNT(b.id) FILTER (WHERE b.status = 'CANCELLED') AS cancelled_orders
+      FROM hotels h
+      JOIN bookings b ON b.hotel_id = h.id
+     WHERE b.created_at >= NOW() - INTERVAL '30 days'
+     GROUP BY h.id, h.code, h.name
+    HAVING COUNT(b.id) >= 20
 )
-SELECT po.partner_id,
-       po.business_name,
-       po.occupancy_pct,
-       pa.avg_platform_occ_pct,
-       (po.occupancy_pct - pa.avg_platform_occ_pct) AS diff_vs_platform_pct
-FROM partner_occ po
-CROSS JOIN platform_avg pa
-ORDER BY po.occupancy_pct DESC;
+SELECT code,
+       name,
+       total_orders,
+       cancelled_orders,
+       ROUND(cancelled_orders::NUMERIC * 100.0 / NULLIF(total_orders, 0), 2) AS cancel_rate_pct
+FROM hotel_cancel_stats
+ORDER BY cancel_rate_pct DESC, total_orders DESC, code;
 
-\echo '=== Q15: Danh sách các đơn COMPLETED đủ điều kiện đối soát nhưng chưa từng được chi trả ==='
+\echo '=== Q14: Công suất đặt phòng theo tháng của mỗi khách sạn ==='
+SELECT h.code AS hotel_code,
+       h.name AS hotel_name,
+       DATE_TRUNC('month', ri.stay_date)::DATE AS stay_month,
+       SUM(ri.total_allotment) AS total_allotment,
+       SUM(ri.booked_count) AS total_booked,
+       ROUND(SUM(ri.booked_count)::NUMERIC * 100.0 / NULLIF(SUM(ri.total_allotment), 0), 2) AS occupancy_pct
+FROM hotels h
+JOIN room_types rt ON rt.hotel_id = h.id
+JOIN room_inventory ri ON ri.room_type_id = rt.id
+GROUP BY h.id, h.code, h.name, DATE_TRUNC('month', ri.stay_date)::DATE
+ORDER BY stay_month DESC, occupancy_pct DESC, h.code;
+
+\echo '=== Q15: Những đơn đang giữ đã đến hạn giải phóng chỗ ==='
 SELECT b.id,
        b.booking_code,
        h.code AS hotel_code,
-       pp.business_name,
-       b.check_out_date,
-       b.room_subtotal,
-       b.commission_amount,
-       (b.room_subtotal - b.commission_amount) AS expected_net_payout
+       b.hold_expires_at,
+       b.total_amount
 FROM bookings b
 JOIN hotels h ON h.id = b.hotel_id
-JOIN partner_profiles pp ON pp.user_id = h.partner_id
-LEFT JOIN payout_items pi ON pi.booking_id = b.id
+WHERE b.status IN ('HOLD', 'PENDING_PAYMENT')
+  AND b.hold_expires_at < NOW()
+ORDER BY b.hold_expires_at ASC;
+
+\echo '=== Q16: Những đơn đã xác nhận sẽ nhận phòng hôm nay ở khách sạn của đối tác ==='
+SELECT b.booking_code,
+       h.code AS hotel_code,
+       h.name AS hotel_name,
+       u.full_name AS customer_name,
+       b.check_in_date,
+       b.check_out_date,
+       COUNT(bi.line_no) AS rooms_needed
+FROM bookings b
+JOIN hotels h ON h.id = b.hotel_id
+JOIN users partner ON partner.id = h.partner_id
+JOIN users u ON u.id = b.customer_id
+JOIN booking_items bi ON bi.booking_id = b.id
+WHERE partner.email = 'doitac.hanoi@hotelota.vn'
+  AND b.status = 'CONFIRMED'
+  AND b.check_in_date = CURRENT_DATE
+GROUP BY b.id, b.booking_code, h.code, h.name, u.full_name, b.check_in_date, b.check_out_date
+ORDER BY b.booking_code;
+
+\echo '=== Q17: Những khách sạn có đơn đã hoàn thành nhưng chưa được khách đánh giá ==='
+SELECT DISTINCT h.code AS hotel_code,
+       h.name AS hotel_name,
+       b.booking_code,
+       b.check_out_date
+FROM bookings b
+JOIN hotels h ON h.id = b.hotel_id
+LEFT JOIN reviews r ON r.booking_id = b.id
 WHERE b.status = 'COMPLETED'
-  AND pi.booking_id IS NULL
-ORDER BY b.check_out_date ASC, b.id ASC;
+  AND r.id IS NULL
+ORDER BY h.code, b.check_out_date;
 
-\echo '=== Q16: Thời gian phản hồi đầu tiên & giải quyết trung bình của Nhân viên Hỗ trợ (ticket đã đóng) ==='
-WITH first_staff_reply AS (
-    SELECT tm.ticket_id,
-           MIN(tm.created_at) AS first_reply_at
-      FROM ticket_messages tm
-      JOIN users u ON u.id = tm.sender_id
-     WHERE u.role = 'SUPPORT'
-     GROUP BY tm.ticket_id
-)
-SELECT staff.id AS staff_id,
-       staff.full_name AS staff_name,
-       COUNT(st.id) AS closed_tickets,
-       ROUND(AVG(EXTRACT(EPOCH FROM (fsr.first_reply_at - st.created_at)) / 3600.0)::NUMERIC, 2) AS avg_first_response_hours,
-       ROUND(AVG(EXTRACT(EPOCH FROM (st.resolved_at - st.created_at)) / 3600.0)::NUMERIC, 2) AS avg_resolution_hours
-FROM support_tickets st
-JOIN users staff ON staff.id = st.assigned_staff_id
-LEFT JOIN first_staff_reply fsr ON fsr.ticket_id = st.id
-WHERE st.status IN ('RESOLVED', 'CLOSED')
-  AND st.resolved_at IS NOT NULL
-GROUP BY staff.id, staff.full_name
-HAVING COUNT(st.id) >= 1
-ORDER BY avg_resolution_hours ASC;
-
-\echo '=== Q17: Thống kê mức độ sử dụng và tổng tiền tài trợ của từng mã khuyến mãi ==='
-SELECT p.code,
-       p.name,
-       p.usage_limit,
-       p.used_count,
-       COUNT(b.id) FILTER (WHERE b.status <> 'CANCELLED') AS active_or_completed_orders,
-       COALESCE(SUM(b.discount_amount) FILTER (WHERE b.status <> 'CANCELLED'), 0) AS total_platform_subsidy
-FROM promotions p
-LEFT OUTER JOIN bookings b ON b.promotion_id = p.id
-GROUP BY p.id, p.code, p.name, p.usage_limit, p.used_count
-ORDER BY total_platform_subsidy DESC, p.code;
-
-\echo '=== Q18: Kiểm tra đối chiếu chênh lệch giữa bookings.total_amount và tổng booking_night_rates - discount_amount ==='
+\echo '=== Q18: Đối chiếu chênh lệch bookings.total_amount và tổng booking_night_rates ==='
 SELECT b.id,
        b.booking_code,
-       b.room_subtotal,
-       COALESCE(SUM(bnr.quantity * bnr.nightly_price_snapshot), 0) AS sum_night_rates,
-       b.discount_amount,
        b.total_amount,
-       GREATEST(COALESCE(SUM(bnr.quantity * bnr.nightly_price_snapshot), 0) - b.discount_amount, 0) AS expected_total
+       COALESCE(SUM(bnr.quantity * bnr.nightly_price_snapshot), 0) AS sum_night_rates
 FROM bookings b
 JOIN booking_night_rates bnr ON bnr.booking_id = b.id
-GROUP BY b.id, b.booking_code, b.room_subtotal, b.discount_amount, b.total_amount
-HAVING b.room_subtotal <> COALESCE(SUM(bnr.quantity * bnr.nightly_price_snapshot), 0)
-    OR b.total_amount <> GREATEST(COALESCE(SUM(bnr.quantity * bnr.nightly_price_snapshot), 0) - b.discount_amount, 0);
+GROUP BY b.id, b.booking_code, b.total_amount
+HAVING b.total_amount <> COALESCE(SUM(bnr.quantity * bnr.nightly_price_snapshot), 0);
 
-\echo '=== Q19: Tìm các phòng vật lý đang trống (không gắn đơn CHECKED_IN) theo hạng phòng của 1 khách sạn ==='
+\echo '=== Q19: Phòng vật lý đúng loại còn có thể gán trong khoảng ngày được chọn ==='
 SELECT h.code AS hotel_code,
        rt.code AS room_type_code,
        r.id AS room_id,
@@ -381,17 +348,17 @@ FROM rooms r
 JOIN room_types rt ON rt.id = r.room_type_id
 JOIN hotels h ON h.id = rt.hotel_id
 WHERE h.code = 'HTL-HCM-01'
-  AND r.status = 'AVAILABLE'
+  AND r.status NOT IN ('MAINTENANCE', 'OUT_OF_SERVICE')
   AND NOT EXISTS (
       SELECT 1
         FROM booking_items bi
-        JOIN bookings b ON b.id = bi.booking_id
        WHERE bi.assigned_room_id = r.id
-         AND b.status = 'CHECKED_IN'
+         AND bi.is_active_stay = TRUE
+         AND bi.stay_period && daterange(CURRENT_DATE, CURRENT_DATE + 2, '[)')
   )
 ORDER BY rt.code, r.room_number;
 
-\echo '=== Q20: Truy vết lịch sử thao tác nhạy cảm kèm thông tin người thực hiện trong 30 ngày (JSONB) ==='
+\echo '=== Q20: Ai đã đổi trạng thái đơn hoặc duyệt khách sạn trong 30 ngày gần nhất (JSONB) ==='
 SELECT al.id,
        al.created_at,
        COALESCE(u.full_name, 'SYSTEM') AS actor_name,
@@ -399,8 +366,8 @@ SELECT al.id,
        al.action,
        al.entity_type,
        al.entity_id,
-       al.old_data->>'status' AS old_status,
-       al.new_data->>'status' AS new_status
+       COALESCE(al.old_data->>'status', al.old_data->>'approval_status') AS old_state,
+       COALESCE(al.new_data->>'status', al.new_data->>'approval_status') AS new_state
 FROM audit_logs al
 LEFT JOIN users u ON u.id = al.actor_id
 WHERE al.created_at >= NOW() - INTERVAL '30 days'

@@ -2,3 +2,6 @@
 database/backups/*.dump
 *.log
 .superpowers/
+app/**/node_modules
+app/**/dist
+app/**/.env

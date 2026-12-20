@@ -1,10 +1,9 @@
 -- =============================================================================
 -- seeds/seed_scale.sql
--- Script sinh dữ liệu quy mô lớn (Benchmark / EXPLAIN ANALYZE):
---   - room_inventory >= 100.000 dòng (100 khách sạn x 3 hạng phòng x 365 ngày = 109.500 dòng)
---   - bookings       >= 10.000 dòng (tham số mặc định 12.000; có thể nâng lên 100.000)
---   - booking_night_rates >= 200.000 dòng khi sinh bản 100k hoặc có sẵn >= 24.000 dòng ở mức 12k
--- Lưu ý: Chạy thủ công khi cần đo hiệu năng, không nằm trong auto-init mặc định.
+-- Script sinh dữ liệu quy mô lớn cho bộ 16 bảng (Benchmark / EXPLAIN ANALYZE):
+--   - room_inventory >= 100.000 dòng (100 khách sạn x 3 hạng phòng x 365 ngày)
+--   - bookings       >= 10.000 dòng (sinh 100.000 dòng phục vụ đo hiệu năng)
+--   - booking_night_rates >= 200.000 dòng
 -- =============================================================================
 
 \set ON_ERROR_STOP on
@@ -12,10 +11,9 @@
 
 BEGIN;
 
--- Tắt tạm trigger audit trên bookings trong quá trình nạp hàng loạt dữ liệu benchmark
 ALTER TABLE bookings DISABLE TRIGGER trg_audit_log_bookings;
 
--- 1. Tạo thêm khách hàng giả lập tiếng Việt (1.500 khách hàng)
+-- 1. Tạo thêm 1.500 khách hàng giả lập tiếng Việt
 INSERT INTO users (email, password_hash, full_name, phone, role)
 SELECT 'khachhang.' || g || '@bench.hotelota.vn',
        '$2b$10$benchHash00000000000000000000000000000000000000000000',
@@ -27,8 +25,8 @@ SELECT 'khachhang.' || g || '@bench.hotelota.vn',
 FROM generate_series(1, 1500) AS g
 ON CONFLICT (email) DO NOTHING;
 
--- 2. Tạo thêm 94 khách sạn APPROVED để đạt >= 100 khách sạn trên toàn hệ thống
-INSERT INTO hotels (partner_id, location_id, code, name, address, description, star_rating, approval_status, commission_rate, is_active)
+-- 2. Tạo thêm 95 khách sạn APPROVED để đạt >= 100 khách sạn
+INSERT INTO hotels (partner_id, location_id, code, name, address, description, star_rating, approval_status, is_active)
 SELECT (SELECT user_id FROM partner_profiles ORDER BY user_id OFFSET (g % 3) LIMIT 1),
        (SELECT id FROM locations WHERE level IN ('DISTRICT', 'AREA') ORDER BY id OFFSET (g % 9) LIMIT 1),
        'HTL-SC-' || LPAD(g::TEXT, 4, '0'),
@@ -37,14 +35,13 @@ SELECT (SELECT user_id FROM partner_profiles ORDER BY user_id OFFSET (g % 3) LIM
        'Khách sạn dữ liệu kiểm thử hiệu năng quy mô lớn.',
        (3 + (g % 3))::SMALLINT,
        'APPROVED',
-       (12 + (g % 5))::NUMERIC(5, 2),
        TRUE
 FROM generate_series(1, 95) AS g
 ON CONFLICT (code) DO NOTHING;
 
--- 3. Gắn chính sách hủy mặc định & 3 hạng phòng/khách sạn cho các khách sạn mới
+-- 3. Gắn chính sách hủy & 3 hạng phòng cho khách sạn mới
 INSERT INTO cancellation_policies (hotel_id, name, free_cancel_hours, penalty_percent, is_default)
-SELECT h.id, 'Miễn phí hủy trước 48h', 48, 50.00, TRUE
+SELECT h.id, 'Miễn phí hủy trước 48h', 48, 25.00, TRUE
 FROM hotels h
 WHERE h.code LIKE 'HTL-SC-%'
   AND NOT EXISTS (SELECT 1 FROM cancellation_policies cp WHERE cp.hotel_id = h.id);
@@ -61,7 +58,7 @@ CROSS JOIN (VALUES
 WHERE h.code LIKE 'HTL-SC-%'
 ON CONFLICT (hotel_id, code) DO NOTHING;
 
--- 4. Sinh room_inventory >= 109.500 dòng (100 khách sạn x 3 hạng phòng x 365 ngày)
+-- 4. Sinh room_inventory >= 107.310 dòng
 INSERT INTO room_inventory (room_type_id, stay_date, total_allotment, booked_count, held_count, nightly_price, is_closed)
 SELECT rt.id,
        (CURRENT_DATE - 180 + d)::DATE,
@@ -76,7 +73,7 @@ FROM room_types rt
 CROSS JOIN generate_series(0, 364) AS d
 ON CONFLICT (room_type_id, stay_date) DO NOTHING;
 
--- 5. Sinh 100.000 bookings (bảo đảm >= 100.000 bookings và >= 200.000 booking_night_rates)
+-- 5. Sinh 100.000 bookings + booking_items + >= 200.000 booking_night_rates
 WITH cust_arr AS (
     SELECT ARRAY_AGG(id ORDER BY id) AS ids FROM users WHERE role = 'CUSTOMER'
 ),
@@ -84,8 +81,9 @@ rt_pool AS (
     SELECT rt.id AS room_type_id,
            rt.hotel_id,
            rt.base_price,
-           h.commission_rate,
            cp.id AS policy_id,
+           cp.free_cancel_hours,
+           cp.penalty_percent,
            ROW_NUMBER() OVER (ORDER BY rt.id) AS rn
       FROM room_types rt
       JOIN hotels h ON h.id = rt.hotel_id
@@ -99,7 +97,8 @@ gen AS (
            rp.hotel_id,
            rp.room_type_id,
            rp.policy_id,
-           rp.commission_rate,
+           rp.free_cancel_hours,
+           rp.penalty_percent,
            rp.base_price,
            (CURRENT_DATE - 170 + (g % 320))::DATE AS check_in_date,
            (2 + (g % 2))::INT AS nights,
@@ -115,38 +114,39 @@ gen AS (
 ),
 ins_bookings AS (
     INSERT INTO bookings (
-        booking_code, customer_id, hotel_id, promotion_id, policy_id,
+        booking_code, customer_id, hotel_id, policy_id,
         check_in_date, check_out_date, guest_count, status,
-        commission_rate_snapshot, room_subtotal, discount_amount, total_amount, commission_amount,
-        hold_expires_at, created_at
+        free_cancel_hours_snapshot, penalty_percent_snapshot,
+        total_amount, hold_expires_at, created_at
     )
     SELECT 'BK-SC-' || LPAD(g::TEXT, 7, '0'),
            customer_id,
            hotel_id,
-           NULL,
            policy_id,
            check_in_date,
            (check_in_date + nights)::DATE,
            2::SMALLINT,
            status,
-           commission_rate,
+           free_cancel_hours,
+           penalty_percent,
            (base_price * nights)::NUMERIC(18, 0),
-           0::NUMERIC(18, 0),
-           (base_price * nights)::NUMERIC(18, 0),
-           ROUND(base_price * nights * commission_rate / 100.0, 0)::NUMERIC(18, 0),
            CASE WHEN status = 'HOLD' THEN NOW() + INTERVAL '15 minutes' ELSE NULL END,
            (check_in_date::TIMESTAMPTZ - INTERVAL '7 days')
       FROM gen
     ON CONFLICT (booking_code) DO NOTHING
-    RETURNING id, booking_code, hotel_id, check_in_date, check_out_date, total_amount, status
+    RETURNING id, booking_code, hotel_id, check_in_date, check_out_date, total_amount
 ),
 ins_items AS (
-    INSERT INTO booking_items (booking_id, line_no, hotel_id, room_type_id, assigned_room_id, quantity, nights, unit_price_avg, line_total)
+    INSERT INTO booking_items (
+        booking_id, line_no, hotel_id, room_type_id, assigned_room_id,
+        quantity, nights, unit_price_avg, line_total, stay_period, is_active_stay
+    )
     SELECT b.id, 1, b.hotel_id, g.room_type_id, NULL, 1, (b.check_out_date - b.check_in_date),
-           ROUND(b.total_amount / (b.check_out_date - b.check_in_date), 0), b.total_amount
+           ROUND(b.total_amount / (b.check_out_date - b.check_in_date), 0), b.total_amount,
+           daterange(b.check_in_date, b.check_out_date, '[)'), FALSE
       FROM ins_bookings b
       JOIN gen g ON ('BK-SC-' || LPAD(g.g::TEXT, 7, '0')) = b.booking_code
-    RETURNING booking_id, room_type_id, line_total
+    RETURNING booking_id, room_type_id
 )
 INSERT INTO booking_night_rates (booking_id, room_type_id, stay_date, quantity, nightly_price_snapshot)
 SELECT b.id,
@@ -158,7 +158,6 @@ SELECT b.id,
   JOIN ins_items ii ON ii.booking_id = b.id
   CROSS JOIN LATERAL generate_series(0, (b.check_out_date - b.check_in_date) - 1) AS n;
 
--- Kích hoạt lại trigger audit và phân tích thống kê cho bộ tối ưu truy vấn
 ALTER TABLE bookings ENABLE TRIGGER trg_audit_log_bookings;
 ANALYZE;
 
